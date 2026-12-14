@@ -48,7 +48,7 @@ def handle_fetch_prices(event):
         for sym in symbols:
             info = tickers.tickers[sym].info
             current_price = info.get('currentPrice') or info.get('regularMarketPrice') or 0.0
-            previous_close = info.get('previousClose', current_price)
+            previous_close = info.get('previousClose') or current_price
             
             if current_price > 0 and previous_close > 0:
                 change = current_price - previous_close
