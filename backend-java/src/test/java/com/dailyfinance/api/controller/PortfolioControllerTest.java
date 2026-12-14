@@ -57,8 +57,7 @@ class PortfolioControllerTest {
             """;
 
         mockMvc.perform(put("/api/v1/assets/1").contentType(MediaType.APPLICATION_JSON).content(body))
-            .andExpect(status().isBadRequest())
-            .andExpect(jsonPath("$.error").exists());
+            .andExpect(status().isBadRequest());
     }
 
     @Test

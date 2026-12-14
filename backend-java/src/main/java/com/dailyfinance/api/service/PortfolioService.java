@@ -1,23 +1,32 @@
 package com.dailyfinance.api.service;
 
-import com.dailyfinance.api.dto.AssetDTO;
-import com.dailyfinance.api.dto.PortfolioHistoryDTO;
-import com.dailyfinance.api.dto.PortfolioSummaryDTO;
+import com.dailyfinance.api.dto.AssetRequest;
+import com.dailyfinance.api.dto.AssetResponse;
+import com.dailyfinance.api.dto.HistoryPoint;
+import com.dailyfinance.api.dto.PortfolioSummary;
 import com.dailyfinance.api.model.Asset;
+import com.dailyfinance.api.model.AssetType;
 import com.dailyfinance.api.repository.AssetRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.List;
+import java.util.Map;
+import java.util.NoSuchElementException;
+import java.util.Random;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
-/**
- * Service layer containing all business logic for portfolio management.
- * Framework-agnostic, unit-testable, receives dependencies via constructor.
- */
 @Service
+@Transactional(readOnly = true)
 public class PortfolioService {
+
+    private static final String DEFAULT_USER = "default-user";
 
     private final AssetRepository assetRepository;
 
@@ -25,127 +34,93 @@ public class PortfolioService {
         this.assetRepository = assetRepository;
     }
 
-    /**
-     * Get a full portfolio summary including net worth, allocations, and history.
-     */
-    public PortfolioSummaryDTO getPortfolioSummary() {
-        List<Asset> assets = assetRepository.findAll();
-        List<AssetDTO> assetDTOs = assets.stream()
-            .map(this::toDTO)
-            .collect(Collectors.toList());
+    public PortfolioSummary getPortfolioSummary() {
+        List<AssetResponse> assets = getAllAssets();
 
-        double totalNetWorth = assetDTOs.stream()
-            .mapToDouble(a -> a.getTotalValue() != null ? a.getTotalValue() : 0.0)
-            .sum();
+        BigDecimal netWorth = sum(assets, AssetResponse::totalValue);
+        BigDecimal costBasis = sum(assets, AssetResponse::costBasis);
+        BigDecimal profitLoss = netWorth.subtract(costBasis);
 
-        double totalCost = assets.stream()
-            .mapToDouble(a -> a.getPurchasePrice() * a.getQuantity())
-            .sum();
-
-        double totalProfitLoss = totalNetWorth - totalCost;
-        double totalProfitLossPercentage = totalCost != 0 ? (totalProfitLoss / totalCost) * 100.0 : 0.0;
-
-        Map<String, Double> allocation = assetDTOs.stream()
+        Map<AssetType, BigDecimal> allocation = assets.stream()
             .collect(Collectors.groupingBy(
-                AssetDTO::getType,
-                Collectors.summingDouble(a -> a.getTotalValue() != null ? a.getTotalValue() : 0.0)
+                AssetResponse::type,
+                () -> new EnumMap<>(AssetType.class),
+                Collectors.reducing(BigDecimal.ZERO, AssetResponse::totalValue, BigDecimal::add)
             ));
 
-        List<PortfolioHistoryDTO> history = generatePortfolioHistory(totalNetWorth);
-
-        PortfolioSummaryDTO summary = new PortfolioSummaryDTO();
-        summary.setTotalNetWorth(totalNetWorth);
-        summary.setTotalProfitLoss(totalProfitLoss);
-        summary.setTotalProfitLossPercentage(totalProfitLossPercentage);
-        summary.setAllocationByType(allocation);
-        summary.setAssets(assetDTOs);
-        summary.setHistory(history);
-
-        return summary;
+        return new PortfolioSummary(
+            netWorth,
+            costBasis,
+            profitLoss,
+            Money.percentChange(profitLoss, costBasis),
+            allocation,
+            assets,
+            generatePortfolioHistory(netWorth)
+        );
     }
 
-    public List<AssetDTO> getAllAssets() {
+    public List<AssetResponse> getAllAssets() {
         return assetRepository.findAll().stream()
-            .map(this::toDTO)
-            .collect(Collectors.toList());
+            .map(AssetResponse::from)
+            .toList();
     }
 
-    public AssetDTO getAssetById(Long id) {
-        Asset asset = assetRepository.findById(id)
-            .orElseThrow(() -> new NoSuchElementException("Asset not found with ID: " + id));
-        return toDTO(asset);
+    public AssetResponse getAssetById(Long id) {
+        return AssetResponse.from(findAsset(id));
     }
 
-    public AssetDTO createAsset(AssetDTO dto) {
-        Asset asset = toEntity(dto);
-        Asset saved = assetRepository.save(asset);
-        return toDTO(saved);
+    @Transactional
+    public AssetResponse createAsset(AssetRequest request) {
+        Asset asset = new Asset(
+            request.symbol().toUpperCase(),
+            request.name(),
+            request.type(),
+            request.quantity(),
+            request.purchasePrice(),
+            request.currentPrice(),
+            DEFAULT_USER
+        );
+        return AssetResponse.from(assetRepository.save(asset));
     }
 
-    public AssetDTO updateAsset(Long id, AssetDTO dto) {
-        Asset existing = assetRepository.findById(id)
-            .orElseThrow(() -> new NoSuchElementException("Asset not found with ID: " + id));
-
-        existing.setSymbol(dto.getSymbol());
-        existing.setName(dto.getName());
-        existing.setType(Asset.AssetType.valueOf(dto.getType()));
-        existing.setQuantity(dto.getQuantity());
-        existing.setPurchasePrice(dto.getPurchasePrice());
-        if (dto.getCurrentPrice() != null) {
-            existing.setCurrentPrice(dto.getCurrentPrice());
+    @Transactional
+    public AssetResponse updateAsset(Long id, AssetRequest request) {
+        Asset asset = findAsset(id);
+        asset.setSymbol(request.symbol().toUpperCase());
+        asset.setName(request.name());
+        asset.setType(request.type());
+        asset.setQuantity(request.quantity());
+        asset.setPurchasePrice(request.purchasePrice());
+        if (request.currentPrice() != null) {
+            asset.setCurrentPrice(request.currentPrice());
         }
-
-        Asset saved = assetRepository.save(existing);
-        return toDTO(saved);
+        return AssetResponse.from(assetRepository.save(asset));
     }
 
+    @Transactional
     public void deleteAsset(Long id) {
-        if (!assetRepository.existsById(id)) {
-            throw new NoSuchElementException("Asset not found with ID: " + id);
-        }
-        assetRepository.deleteById(id);
+        assetRepository.delete(findAsset(id));
     }
 
-    private AssetDTO toDTO(Asset asset) {
-        return new AssetDTO(
-            asset.getId(),
-            asset.getSymbol(),
-            asset.getName(),
-            asset.getType().name(),
-            asset.getQuantity(),
-            asset.getPurchasePrice(),
-            asset.getCurrentPrice()
-        );
+    private Asset findAsset(Long id) {
+        return assetRepository.findById(id)
+            .orElseThrow(() -> new NoSuchElementException("Asset not found with ID: " + id));
     }
 
-    private Asset toEntity(AssetDTO dto) {
-        return new Asset(
-            dto.getSymbol(),
-            dto.getName(),
-            Asset.AssetType.valueOf(dto.getType()),
-            dto.getQuantity(),
-            dto.getPurchasePrice(),
-            dto.getCurrentPrice(),
-            "default-user"
-        );
+    private static BigDecimal sum(List<AssetResponse> assets, Function<AssetResponse, BigDecimal> field) {
+        return assets.stream().map(field).reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
-    /**
-     * Generate simulated portfolio history for the last 30 days.
-     * In production, this would read from DynamoDB or a time-series table.
-     */
-    private List<PortfolioHistoryDTO> generatePortfolioHistory(double currentValue) {
-        List<PortfolioHistoryDTO> history = new ArrayList<>();
+    private List<HistoryPoint> generatePortfolioHistory(BigDecimal currentValue) {
+        List<HistoryPoint> history = new ArrayList<>();
         Random random = new Random(42);
         DateTimeFormatter formatter = DateTimeFormatter.ofPattern("MMM dd");
 
         for (int i = 29; i >= 0; i--) {
             String date = LocalDate.now().minusDays(i).format(formatter);
-            double fluctuation = 1.0 + (random.nextDouble() * 0.1 - 0.05);
-            double value = currentValue * fluctuation * (0.85 + (0.15 * (30 - i) / 30.0));
-            history.add(new PortfolioHistoryDTO(date, Math.round(value * 100.0) / 100.0));
+            double factor = (1.0 + (random.nextDouble() * 0.1 - 0.05)) * (0.85 + (0.15 * (30 - i) / 30.0));
+            history.add(new HistoryPoint(date, Money.amount(currentValue.multiply(BigDecimal.valueOf(factor)))));
         }
-
         return history;
     }
 }

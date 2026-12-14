@@ -1,21 +1,25 @@
 package com.dailyfinance.api.controller;
 
-import com.dailyfinance.api.dto.AssetDTO;
-import com.dailyfinance.api.dto.PortfolioSummaryDTO;
+import com.dailyfinance.api.dto.AssetRequest;
+import com.dailyfinance.api.dto.AssetResponse;
+import com.dailyfinance.api.dto.PortfolioSummary;
 import com.dailyfinance.api.service.PortfolioService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 
-/**
- * REST Controller for portfolio operations.
- * Controllers coordinate — they parse requests, delegate to services, and format responses.
- */
 @RestController
 @RequestMapping("/api/v1")
 public class PortfolioController {
@@ -27,58 +31,35 @@ public class PortfolioController {
     }
 
     @GetMapping("/portfolio/summary")
-    public ResponseEntity<PortfolioSummaryDTO> getPortfolioSummary() {
-        try {
-            PortfolioSummaryDTO summary = portfolioService.getPortfolioSummary();
-            return ResponseEntity.ok(summary);
-        } catch (Exception e) {
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
-        }
+    public PortfolioSummary getPortfolioSummary() {
+        return portfolioService.getPortfolioSummary();
     }
 
     @GetMapping("/assets")
-    public ResponseEntity<List<AssetDTO>> getAllAssets() {
-        try {
-            List<AssetDTO> assets = portfolioService.getAllAssets();
-            return ResponseEntity.ok(assets);
-        } catch (Exception e) {
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
-        }
+    public List<AssetResponse> getAllAssets() {
+        return portfolioService.getAllAssets();
     }
 
     @GetMapping("/assets/{id}")
     public ResponseEntity<?> getAssetById(@PathVariable Long id) {
         try {
-            AssetDTO asset = portfolioService.getAssetById(id);
-            return ResponseEntity.ok(asset);
+            return ResponseEntity.ok(portfolioService.getAssetById(id));
         } catch (NoSuchElementException e) {
-            return ResponseEntity.status(HttpStatus.NOT_FOUND)
-                .body(Map.of("error", e.getMessage()));
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", e.getMessage()));
         }
     }
 
     @PostMapping("/assets")
-    public ResponseEntity<?> createAsset(@Valid @RequestBody AssetDTO assetDTO) {
-        try {
-            AssetDTO created = portfolioService.createAsset(assetDTO);
-            return ResponseEntity.status(HttpStatus.CREATED).body(created);
-        } catch (IllegalArgumentException e) {
-            return ResponseEntity.badRequest()
-                .body(Map.of("error", e.getMessage()));
-        }
+    public ResponseEntity<AssetResponse> createAsset(@Valid @RequestBody AssetRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(portfolioService.createAsset(request));
     }
 
     @PutMapping("/assets/{id}")
-    public ResponseEntity<?> updateAsset(@PathVariable Long id, @Valid @RequestBody AssetDTO assetDTO) {
+    public ResponseEntity<?> updateAsset(@PathVariable Long id, @Valid @RequestBody AssetRequest request) {
         try {
-            AssetDTO updated = portfolioService.updateAsset(id, assetDTO);
-            return ResponseEntity.ok(updated);
+            return ResponseEntity.ok(portfolioService.updateAsset(id, request));
         } catch (NoSuchElementException e) {
-            return ResponseEntity.status(HttpStatus.NOT_FOUND)
-                .body(Map.of("error", e.getMessage()));
-        } catch (IllegalArgumentException e) {
-            return ResponseEntity.badRequest()
-                .body(Map.of("error", e.getMessage()));
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", e.getMessage()));
         }
     }
 
@@ -88,8 +69,7 @@ public class PortfolioController {
             portfolioService.deleteAsset(id);
             return ResponseEntity.noContent().build();
         } catch (NoSuchElementException e) {
-            return ResponseEntity.status(HttpStatus.NOT_FOUND)
-                .body(Map.of("error", e.getMessage()));
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", e.getMessage()));
         }
     }
 }

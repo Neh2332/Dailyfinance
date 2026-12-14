@@ -1,8 +1,10 @@
 package com.dailyfinance.api.service;
 
-import com.dailyfinance.api.dto.AssetDTO;
-import com.dailyfinance.api.dto.PortfolioSummaryDTO;
+import com.dailyfinance.api.dto.AssetRequest;
+import com.dailyfinance.api.dto.AssetResponse;
+import com.dailyfinance.api.dto.PortfolioSummary;
 import com.dailyfinance.api.model.Asset;
+import com.dailyfinance.api.model.AssetType;
 import com.dailyfinance.api.repository.AssetRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -10,13 +12,13 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.assertj.core.api.Assertions.within;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -35,42 +37,93 @@ class PortfolioServiceTest {
         portfolioService = new PortfolioService(assetRepository);
     }
 
+    private static Asset asset(String symbol, AssetType type, String qty, String cost, String price) {
+        return new Asset(symbol, symbol, type, new BigDecimal(qty), new BigDecimal(cost),
+            price == null ? null : new BigDecimal(price), "u");
+    }
+
     @Test
     void summaryTotalsValueProfitAndAllocation() {
-        Asset stock = new Asset("AAPL", "Apple Inc.", Asset.AssetType.STOCK, 10.0, 100.0, 150.0, "u");
-        Asset crypto = new Asset("BTC", "Bitcoin", Asset.AssetType.CRYPTO, 1.0, 2000.0, 1500.0, "u");
-        when(assetRepository.findAll()).thenReturn(List.of(stock, crypto));
+        when(assetRepository.findAll()).thenReturn(List.of(
+            asset("AAPL", AssetType.STOCK, "10", "100", "150"),
+            asset("BTC", AssetType.CRYPTO, "1", "2000", "1500")
+        ));
 
-        PortfolioSummaryDTO summary = portfolioService.getPortfolioSummary();
+        PortfolioSummary summary = portfolioService.getPortfolioSummary();
 
-        assertThat(summary.getTotalNetWorth()).isCloseTo(3000.0, within(0.001));
-        assertThat(summary.getTotalProfitLoss()).isCloseTo(0.0, within(0.001));
-        assertThat(summary.getTotalProfitLossPercentage()).isCloseTo(0.0, within(0.001));
-        assertThat(summary.getAllocationByType())
-            .containsEntry("STOCK", 1500.0)
-            .containsEntry("CRYPTO", 1500.0);
-        assertThat(summary.getAssets()).hasSize(2);
-        assertThat(summary.getHistory()).hasSize(30);
+        assertThat(summary.totalNetWorth()).isEqualByComparingTo("3000");
+        assertThat(summary.totalCostBasis()).isEqualByComparingTo("3000");
+        assertThat(summary.totalProfitLoss()).isEqualByComparingTo("0");
+        assertThat(summary.totalProfitLossPercentage()).isEqualByComparingTo("0");
+        assertThat(summary.allocationByType())
+            .containsEntry(AssetType.STOCK, new BigDecimal("1500.00"))
+            .containsEntry(AssetType.CRYPTO, new BigDecimal("1500.00"));
+        assertThat(summary.assets()).hasSize(2);
+        assertThat(summary.history()).hasSize(30);
     }
 
     @Test
-    void summaryOfEmptyPortfolioIsZero() {
+    void summaryOfEmptyPortfolioHasNoPercentage() {
         when(assetRepository.findAll()).thenReturn(List.of());
 
-        PortfolioSummaryDTO summary = portfolioService.getPortfolioSummary();
+        PortfolioSummary summary = portfolioService.getPortfolioSummary();
 
-        assertThat(summary.getTotalNetWorth()).isZero();
-        assertThat(summary.getTotalProfitLossPercentage()).isZero();
-        assertThat(summary.getAllocationByType()).isEmpty();
+        assertThat(summary.totalNetWorth()).isEqualByComparingTo("0");
+        assertThat(summary.totalProfitLossPercentage()).isNull();
+        assertThat(summary.allocationByType()).isEmpty();
     }
 
     @Test
-    void assetDtoComputesProfitLoss() {
-        AssetDTO dto = new AssetDTO(1L, "MSFT", "Microsoft", "STOCK", 4.0, 50.0, 75.0);
+    void assetResponseComputesGain() {
+        AssetResponse response = AssetResponse.from(asset("MSFT", AssetType.STOCK, "4", "50", "75"));
 
-        assertThat(dto.getTotalValue()).isEqualTo(300.0);
-        assertThat(dto.getProfitLoss()).isEqualTo(100.0);
-        assertThat(dto.getProfitLossPercentage()).isEqualTo(50.0);
+        assertThat(response.costBasis()).isEqualByComparingTo("200");
+        assertThat(response.totalValue()).isEqualByComparingTo("300");
+        assertThat(response.profitLoss()).isEqualByComparingTo("100");
+        assertThat(response.profitLossPercentage()).isEqualByComparingTo("50");
+    }
+
+    @Test
+    void assetResponseComputesLoss() {
+        AssetResponse response = AssetResponse.from(asset("ETH", AssetType.CRYPTO, "3", "2000", "1500"));
+
+        assertThat(response.profitLoss()).isEqualByComparingTo("-1500");
+        assertThat(response.profitLossPercentage()).isEqualByComparingTo("-25");
+    }
+
+    @Test
+    void assetResponseRoundsMoneyToCents() {
+        AssetResponse response = AssetResponse.from(asset("SOL", AssetType.CRYPTO, "0.333", "10.005", "10.015"));
+
+        assertThat(response.costBasis()).isEqualTo(new BigDecimal("3.33"));
+        assertThat(response.totalValue()).isEqualTo(new BigDecimal("3.33"));
+        assertThat(response.profitLossPercentage()).isEqualTo(new BigDecimal("0.00"));
+    }
+
+    @Test
+    void zeroCostBasisHasNoPercentage() {
+        AssetResponse response = AssetResponse.from(asset("GIFT", AssetType.STOCK, "2", "0", "10"));
+
+        assertThat(response.profitLoss()).isEqualByComparingTo("20");
+        assertThat(response.profitLossPercentage()).isNull();
+    }
+
+    @Test
+    void missingCurrentPriceFallsBackToPurchasePrice() {
+        AssetResponse response = AssetResponse.from(asset("BOND1", AssetType.BOND, "5", "100", null));
+
+        assertThat(response.currentPrice()).isEqualByComparingTo("100");
+        assertThat(response.profitLoss()).isEqualByComparingTo("0");
+    }
+
+    @Test
+    void createAssetUppercasesSymbol() {
+        when(assetRepository.save(any(Asset.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        AssetResponse created = portfolioService.createAsset(new AssetRequest(
+            "vti", "Vanguard Total Market", AssetType.ETF, new BigDecimal("2"), new BigDecimal("200"), null));
+
+        assertThat(created.symbol()).isEqualTo("VTI");
     }
 
     @Test
@@ -83,20 +136,11 @@ class PortfolioServiceTest {
     }
 
     @Test
-    void createAssetRejectsUnknownType() {
-        AssetDTO dto = new AssetDTO(null, "X", "Unknown", "NFT", 1.0, 1.0, 1.0);
-
-        assertThatThrownBy(() -> portfolioService.createAsset(dto))
-            .isInstanceOf(IllegalArgumentException.class);
-        verify(assetRepository, never()).save(any());
-    }
-
-    @Test
     void deleteAssetThrowsWhenMissing() {
-        when(assetRepository.existsById(5L)).thenReturn(false);
+        when(assetRepository.findById(5L)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> portfolioService.deleteAsset(5L))
             .isInstanceOf(NoSuchElementException.class);
-        verify(assetRepository, never()).deleteById(any());
+        verify(assetRepository, never()).delete(any());
     }
 }

@@ -1,14 +1,16 @@
 package com.dailyfinance.api.model;
 
-import jakarta.persistence.*;
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Positive;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
 
-/**
- * JPA Entity representing a financial asset in the portfolio.
- * This is the persistence layer model — never returned directly to clients.
- */
+import java.math.BigDecimal;
+
 @Entity
 @Table(name = "assets")
 public class Asset {
@@ -17,43 +19,33 @@ public class Asset {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @NotBlank
-    @Column(nullable = false)
+    @Column(nullable = false, length = 20)
     private String symbol;
 
-    @NotBlank
-    @Column(nullable = false)
+    @Column(nullable = false, length = 100)
     private String name;
 
-    @NotNull
-    @Column(nullable = false)
     @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 10)
     private AssetType type;
 
-    @NotNull
-    @Positive
-    @Column(nullable = false)
-    private Double quantity;
+    @Column(nullable = false, precision = 19, scale = 8)
+    private BigDecimal quantity;
 
-    @NotNull
-    @Positive
-    @Column(name = "purchase_price", nullable = false)
-    private Double purchasePrice;
+    @Column(name = "purchase_price", nullable = false, precision = 19, scale = 4)
+    private BigDecimal purchasePrice;
 
-    @Column(name = "current_price")
-    private Double currentPrice;
+    @Column(name = "current_price", precision = 19, scale = 4)
+    private BigDecimal currentPrice;
 
     @Column(name = "user_id")
     private String userId;
 
-    public enum AssetType {
-        STOCK, CRYPTO, CASH, ETF, BOND
+    protected Asset() {
     }
 
-    public Asset() {}
-
-    public Asset(String symbol, String name, AssetType type, Double quantity,
-                 Double purchasePrice, Double currentPrice, String userId) {
+    public Asset(String symbol, String name, AssetType type, BigDecimal quantity,
+                 BigDecimal purchasePrice, BigDecimal currentPrice, String userId) {
         this.symbol = symbol;
         this.name = name;
         this.type = type;
@@ -64,7 +56,6 @@ public class Asset {
     }
 
     public Long getId() { return id; }
-    public void setId(Long id) { this.id = id; }
 
     public String getSymbol() { return symbol; }
     public void setSymbol(String symbol) { this.symbol = symbol; }
@@ -75,15 +66,14 @@ public class Asset {
     public AssetType getType() { return type; }
     public void setType(AssetType type) { this.type = type; }
 
-    public Double getQuantity() { return quantity; }
-    public void setQuantity(Double quantity) { this.quantity = quantity; }
+    public BigDecimal getQuantity() { return quantity; }
+    public void setQuantity(BigDecimal quantity) { this.quantity = quantity; }
 
-    public Double getPurchasePrice() { return purchasePrice; }
-    public void setPurchasePrice(Double purchasePrice) { this.purchasePrice = purchasePrice; }
+    public BigDecimal getPurchasePrice() { return purchasePrice; }
+    public void setPurchasePrice(BigDecimal purchasePrice) { this.purchasePrice = purchasePrice; }
 
-    public Double getCurrentPrice() { return currentPrice; }
-    public void setCurrentPrice(Double currentPrice) { this.currentPrice = currentPrice; }
+    public BigDecimal getCurrentPrice() { return currentPrice; }
+    public void setCurrentPrice(BigDecimal currentPrice) { this.currentPrice = currentPrice; }
 
     public String getUserId() { return userId; }
-    public void setUserId(String userId) { this.userId = userId; }
 }
