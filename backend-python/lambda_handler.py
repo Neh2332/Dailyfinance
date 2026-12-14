@@ -1,116 +1,136 @@
-"""
-Daily Finance data-fetch Lambda.
+"""Daily Finance price fetcher.
 
-Fetches stock and crypto quotes with yfinance and returns them as JSON.
-The news action returns sample headlines.
+Reads symbol lists from SQS messages (or a direct invocation), pulls a month of
+daily closes per symbol from Yahoo Finance with yfinance, and stores:
+
+* the latest quote per symbol in the prices table,
+* one close per symbol per day in the price history table,
+* the raw batch as a JSON snapshot in S3.
+
+A symbol that Yahoo cannot price is reported in ``failed`` and skipped. A
+storage error is raised so SQS retries the message and, after three tries,
+moves it to the dead-letter queue.
 """
 
 import json
 import logging
+import math
+import os
+from datetime import datetime, timezone
+from decimal import ROUND_HALF_EVEN, Decimal
 
+import boto3
 import yfinance as yf
 
-logger = logging.getLogger()
-logger.setLevel(logging.INFO)
+log = logging.getLogger()
+log.setLevel(logging.INFO)
+
+DEFAULT_SYMBOLS = [
+    {"symbol": "AAPL", "type": "STOCK"},
+    {"symbol": "GOOGL", "type": "STOCK"},
+    {"symbol": "MSFT", "type": "STOCK"},
+    {"symbol": "NVDA", "type": "STOCK"},
+    {"symbol": "BTC", "type": "CRYPTO"},
+    {"symbol": "ETH", "type": "CRYPTO"},
+]
+SKIPPED_TYPES = {"CASH"}
+PRICE_PLACES = Decimal("0.0001")
+PERCENT_PLACES = Decimal("0.01")
+
 
 def lambda_handler(event, context):
-    logger.info(f"Event received: {json.dumps(event)}")
-    action = event.get("action", "fetch_prices")
+    requested = parse_symbols(event)
+    quotes, failed = [], []
+    for symbol, asset_type in requested.items():
+        try:
+            quotes.append(fetch_quote(symbol, asset_type))
+        except Exception as error:
+            log.warning("Could not price %s: %s", symbol, error)
+            failed.append(symbol)
 
-    handlers = {
-        "fetch_prices": handle_fetch_prices,
-        "fetch_news": handle_fetch_news,
-    }
+    if quotes:
+        store(quotes, datetime.now(timezone.utc))
 
-    handler = handlers.get(action, handle_fetch_prices)
-
-    try:
-        result = handler(event)
-        return {
-            "statusCode": 200,
-            "body": json.dumps(result),
-            "headers": {"Content-Type": "application/json"},
-        }
-    except Exception as e:
-        logger.error(f"Lambda execution failed: {str(e)}")
-        return {"statusCode": 500, "body": json.dumps({"error": str(e)})}
+    log.info("Updated %d symbols, %d failed", len(quotes), len(failed))
+    return {"updated": [quote["symbol"] for quote in quotes], "failed": failed}
 
 
-def handle_fetch_prices(event):
-    """
-    Fetch real-time data using yfinance for Stocks & Crypto.
-    """
-    symbols = ["AAPL", "GOOGL", "MSFT", "AMZN", "NVDA", "BTC-USD", "ETH-USD"]
-    prices = []
-    
-    try:
-        tickers = yf.Tickers(" ".join(symbols))
-        for sym in symbols:
-            info = tickers.tickers[sym].info
-            current_price = info.get('currentPrice') or info.get('regularMarketPrice') or 0.0
-            previous_close = info.get('previousClose') or current_price
-            
-            if current_price > 0 and previous_close > 0:
-                change = current_price - previous_close
-                change_percent = (change / previous_close) * 100
-                
-                prices.append({
-                    "symbol": sym.replace("-USD", ""),
-                    "name": info.get('shortName', sym),
-                    "type": "CRYPTO" if "-USD" in sym else "STOCK",
-                    "price": round(current_price, 2),
-                    "change": round(change, 2),
-                    "changePercent": round(change_percent, 2),
-                    "volume": info.get('volume', 0)
-                })
-        
-        logger.info(f"Fetched real prices for {len(prices)} assets.")
-        return {"status": "success", "prices": prices}
+def parse_symbols(event):
+    if "Records" in event:
+        items = []
+        for record in event["Records"]:
+            items.extend(json.loads(record["body"]).get("symbols", []))
+    else:
+        items = event.get("symbols") or DEFAULT_SYMBOLS
 
-    except Exception as e:
-        logger.error(f"yfinance failed: {e}")
-        return {"status": "error", "message": "Failed to fetch real data"}
+    requested = {}
+    for item in items:
+        symbol = str(item.get("symbol", "")).strip().upper()
+        asset_type = str(item.get("type", "STOCK")).strip().upper()
+        if symbol and asset_type not in SKIPPED_TYPES:
+            requested[symbol] = asset_type
+    return requested
 
-def handle_fetch_news(event):
-    """
-    Mocking NewsAPI format (since free tier requires an API key).
-    In production, use requests.get("https://newsapi.org/v2/everything?q=finance&apiKey=YOUR_KEY")
-    """
+
+def yahoo_symbol(symbol, asset_type):
+    return f"{symbol}-USD" if asset_type == "CRYPTO" else symbol
+
+
+def to_decimal(value, places=PRICE_PLACES):
+    return Decimal(str(value)).quantize(places, rounding=ROUND_HALF_EVEN)
+
+
+def fetch_quote(symbol, asset_type):
+    history = yf.Ticker(yahoo_symbol(symbol, asset_type)).history(period="1mo", interval="1d", auto_adjust=False)
+    if history.empty or "Close" not in history:
+        raise ValueError("no price data returned")
+    closes = history["Close"].dropna()
+    if closes.empty:
+        raise ValueError("no closing prices returned")
+
+    price = to_decimal(closes.iloc[-1])
+    previous_close = to_decimal(closes.iloc[-2]) if len(closes) > 1 else price
+    change = price - previous_close
+    change_percent = (
+        to_decimal(change * 100 / previous_close, PERCENT_PLACES) if previous_close else None
+    )
+    volume = history["Volume"].iloc[-1] if "Volume" in history else 0
+
     return {
-        "status": "success",
-        "news": [
-            {
-                "source": "Bloomberg",
-                "time": "10 mins ago",
-                "title": "Tech Stocks Rally Following Strong Earnings Guidance",
-                "url": "#"
-            },
-            {
-                "source": "Reuters",
-                "time": "1 hour ago",
-                "title": "Federal Reserve Hints at Possible Rate Cuts Later This Year",
-                "url": "#"
-            },
-            {
-                "source": "CNBC",
-                "time": "2 hours ago",
-                "title": "Bitcoin Surges Past Key Resistance Level as Institutional Inflows Continue",
-                "url": "#"
-            },
-            {
-                "source": "Wall Street Journal",
-                "time": "3 hours ago",
-                "title": "Global Supply Chain Disruptions Ease, Boosting Retail Sector",
-                "url": "#"
-            },
-            {
-                "source": "Yahoo Finance",
-                "time": "5 hours ago",
-                "title": "Analysts Upgrade Mega-Cap Tech as AI Investments Pay Off",
-                "url": "#"
-            }
-        ]
+        "symbol": symbol,
+        "type": asset_type,
+        "price": price,
+        "previousClose": previous_close,
+        "change": change,
+        "changePercent": change_percent,
+        "volume": 0 if math.isnan(volume) else int(volume),
+        "history": [(day.strftime("%Y-%m-%d"), to_decimal(close)) for day, close in closes.items()],
     }
 
-if __name__ == "__main__":
-    print(json.dumps(lambda_handler({"action": "fetch_prices"}, None), indent=2))
+
+def store(quotes, now):
+    dynamodb = boto3.resource("dynamodb")
+    prices = dynamodb.Table(os.environ["PRICES_TABLE"])
+    history = dynamodb.Table(os.environ["HISTORY_TABLE"])
+    updated_at = now.isoformat(timespec="seconds")
+
+    with prices.batch_writer() as batch:
+        for quote in quotes:
+            item = {key: value for key, value in quote.items() if key != "history" and value is not None}
+            batch.put_item(Item={**item, "updatedAt": updated_at})
+
+    with history.batch_writer(overwrite_by_pkeys=["symbol", "date"]) as batch:
+        for quote in quotes:
+            for day, close in quote["history"]:
+                batch.put_item(Item={"symbol": quote["symbol"], "date": day, "close": close})
+
+    snapshot = {
+        "fetchedAt": updated_at,
+        "quotes": [{key: value for key, value in quote.items() if key != "history"} for quote in quotes],
+    }
+    boto3.client("s3").put_object(
+        Bucket=os.environ["SNAPSHOT_BUCKET"],
+        Key=f"quotes/date={now:%Y-%m-%d}/{now:%H%M%S}.json",
+        Body=json.dumps(snapshot, default=str).encode("utf-8"),
+        ContentType="application/json",
+    )

@@ -1,78 +1,188 @@
 import json
-from types import SimpleNamespace
+from datetime import date
+from decimal import Decimal
+
+import pandas as pd
+import pytest
 
 import lambda_handler as lh
 
 
-class FakeTickers:
-    def __init__(self, infos):
-        self.tickers = {sym: SimpleNamespace(info=info) for sym, info in infos.items()}
+def frame(closes, volume=1000):
+    days = pd.to_datetime([date(2026, 12, 1 + i) for i in range(len(closes))])
+    return pd.DataFrame({"Close": closes, "Volume": [volume] * len(closes)}, index=days)
 
 
-def make_tickers(monkeypatch, infos):
-    monkeypatch.setattr(lh.yf, "Tickers", lambda _symbols: FakeTickers(infos))
+class FakeTicker:
+    frames = {}
+    requested = []
+
+    def __init__(self, symbol):
+        FakeTicker.requested.append(symbol)
+        self.symbol = symbol
+
+    def history(self, **kwargs):
+        return FakeTicker.frames.get(self.symbol, pd.DataFrame())
 
 
-def all_symbols(info):
-    return {sym: info for sym in ["AAPL", "GOOGL", "MSFT", "AMZN", "NVDA", "BTC-USD", "ETH-USD"]}
+class FakeTable:
+    def __init__(self, fail=False):
+        self.items = []
+        self.fail = fail
+
+    def batch_writer(self, **kwargs):
+        return self
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def put_item(self, Item):
+        if self.fail:
+            raise RuntimeError("DynamoDB unavailable")
+        self.items.append(Item)
 
 
-def test_fetch_prices_computes_change(monkeypatch):
-    infos = all_symbols({})
-    infos["AAPL"] = {"currentPrice": 110.0, "previousClose": 100.0, "shortName": "Apple Inc.", "volume": 5}
-    infos["BTC-USD"] = {"regularMarketPrice": 50.0, "previousClose": 40.0, "shortName": "Bitcoin USD"}
-    make_tickers(monkeypatch, infos)
+class FakeAws:
+    def __init__(self, fail=False):
+        self.tables = {"prices": FakeTable(fail), "history": FakeTable(fail)}
+        self.objects = []
 
-    result = lh.handle_fetch_prices({})
+    def resource(self, name):
+        return self
 
-    assert result["status"] == "success"
-    by_symbol = {p["symbol"]: p for p in result["prices"]}
-    assert set(by_symbol) == {"AAPL", "BTC"}
-    assert by_symbol["AAPL"] == {
-        "symbol": "AAPL",
-        "name": "Apple Inc.",
-        "type": "STOCK",
-        "price": 110.0,
-        "change": 10.0,
-        "changePercent": 10.0,
-        "volume": 5,
-    }
-    assert by_symbol["BTC"]["type"] == "CRYPTO"
-    assert by_symbol["BTC"]["changePercent"] == 25.0
+    def Table(self, name):
+        return self.tables[name]
+
+    def client(self, name):
+        return self
+
+    def put_object(self, **kwargs):
+        self.objects.append(kwargs)
 
 
-def test_missing_previous_close_falls_back_to_current_price(monkeypatch):
-    make_tickers(monkeypatch, all_symbols({"currentPrice": 20.0, "previousClose": None}))
-
-    result = lh.handle_fetch_prices({})
-
-    assert result["status"] == "success"
-    assert len(result["prices"]) == 7
-    assert all(p["change"] == 0.0 for p in result["prices"])
-
-
-def test_fetch_prices_reports_error_when_yfinance_fails(monkeypatch):
-    def boom(_symbols):
-        raise RuntimeError("network down")
-
-    monkeypatch.setattr(lh.yf, "Tickers", boom)
-
-    assert lh.handle_fetch_prices({}) == {"status": "error", "message": "Failed to fetch real data"}
+@pytest.fixture
+def aws(monkeypatch):
+    fake = FakeAws()
+    monkeypatch.setattr(lh.boto3, "resource", fake.resource)
+    monkeypatch.setattr(lh.boto3, "client", fake.client)
+    monkeypatch.setenv("PRICES_TABLE", "prices")
+    monkeypatch.setenv("HISTORY_TABLE", "history")
+    monkeypatch.setenv("SNAPSHOT_BUCKET", "snapshots")
+    return fake
 
 
-def test_handler_routes_news_action():
-    response = lh.lambda_handler({"action": "fetch_news"}, None)
+@pytest.fixture(autouse=True)
+def tickers(monkeypatch):
+    FakeTicker.frames = {}
+    FakeTicker.requested = []
+    monkeypatch.setattr(lh.yf, "Ticker", FakeTicker)
+    return FakeTicker
 
-    assert response["statusCode"] == 200
-    body = json.loads(response["body"])
-    assert body["status"] == "success"
-    assert len(body["news"]) == 5
+
+def sqs_event(*bodies):
+    return {"Records": [{"body": json.dumps(body)} for body in bodies]}
 
 
-def test_handler_defaults_to_prices(monkeypatch):
-    make_tickers(monkeypatch, all_symbols({"currentPrice": 1.0, "previousClose": 1.0}))
+def test_stores_latest_quote_history_and_snapshot(aws, tickers):
+    tickers.frames = {"AAPL": frame([100.0, 110.0]), "BTC-USD": frame([50000.0, 40000.0, 45000.0])}
 
-    response = lh.lambda_handler({}, None)
+    result = lh.lambda_handler(sqs_event({"symbols": [
+        {"symbol": "aapl", "type": "STOCK"},
+        {"symbol": "BTC", "type": "CRYPTO"},
+        {"symbol": "SAVINGS", "type": "CASH"},
+    ]}), None)
 
-    assert response["statusCode"] == 200
-    assert json.loads(response["body"])["status"] == "success"
+    assert result == {"updated": ["AAPL", "BTC"], "failed": []}
+    assert tickers.requested == ["AAPL", "BTC-USD"]
+
+    apple, bitcoin = aws.tables["prices"].items
+    assert apple["price"] == Decimal("110.0000")
+    assert apple["previousClose"] == Decimal("100.0000")
+    assert apple["change"] == Decimal("10.0000")
+    assert apple["changePercent"] == Decimal("10.00")
+    assert apple["volume"] == 1000
+    assert "history" not in apple
+    assert apple["updatedAt"].endswith("+00:00")
+    assert bitcoin["changePercent"] == Decimal("12.50")
+
+    history = aws.tables["history"].items
+    assert len(history) == 5
+    assert history[0] == {"symbol": "AAPL", "date": "2026-12-01", "close": Decimal("100.0000")}
+
+    snapshot = aws.objects[0]
+    assert snapshot["Bucket"] == "snapshots"
+    assert snapshot["Key"].startswith("quotes/date=")
+    assert [quote["symbol"] for quote in json.loads(snapshot["Body"])["quotes"]] == ["AAPL", "BTC"]
+
+
+def test_unknown_symbol_fails_alone(aws, tickers):
+    tickers.frames = {"MSFT": frame([300.0, 303.0])}
+
+    result = lh.lambda_handler({"symbols": [{"symbol": "MSFT"}, {"symbol": "NOPE"}]}, None)
+
+    assert result == {"updated": ["MSFT"], "failed": ["NOPE"]}
+    assert len(aws.tables["prices"].items) == 1
+
+
+def test_single_close_has_zero_change(aws, tickers):
+    tickers.frames = {"NVDA": frame([800.0])}
+
+    lh.lambda_handler({"symbols": [{"symbol": "NVDA"}]}, None)
+
+    quote = aws.tables["prices"].items[0]
+    assert quote["previousClose"] == quote["price"]
+    assert quote["changePercent"] == Decimal("0.00")
+
+
+def test_zero_previous_close_has_no_percentage(aws, tickers):
+    tickers.frames = {"PENNY": frame([0.0, 1.0])}
+
+    lh.lambda_handler({"symbols": [{"symbol": "PENNY"}]}, None)
+
+    assert "changePercent" not in aws.tables["prices"].items[0]
+
+
+def test_missing_closes_are_ignored(aws, tickers):
+    tickers.frames = {"ETF1": frame([10.0, float("nan"), 12.0])}
+
+    lh.lambda_handler({"symbols": [{"symbol": "ETF1", "type": "ETF"}]}, None)
+
+    assert aws.tables["prices"].items[0]["previousClose"] == Decimal("10.0000")
+    assert len(aws.tables["history"].items) == 2
+
+
+def test_duplicate_symbols_across_messages_are_fetched_once(aws, tickers):
+    tickers.frames = {"AAPL": frame([1.0, 2.0])}
+
+    lh.lambda_handler(sqs_event({"symbols": [{"symbol": "AAPL"}]}, {"symbols": [{"symbol": "aapl"}]}), None)
+
+    assert tickers.requested == ["AAPL"]
+
+
+def test_direct_invocation_without_symbols_uses_defaults(aws, tickers):
+    lh.lambda_handler({}, None)
+
+    assert tickers.requested == ["AAPL", "GOOGL", "MSFT", "NVDA", "BTC-USD", "ETH-USD"]
+
+
+def test_nothing_is_stored_when_every_symbol_fails(aws, tickers):
+    result = lh.lambda_handler({"symbols": [{"symbol": "NOPE"}]}, None)
+
+    assert result == {"updated": [], "failed": ["NOPE"]}
+    assert aws.objects == []
+
+
+def test_storage_failure_is_raised_for_sqs_retry(monkeypatch, tickers):
+    fake = FakeAws(fail=True)
+    monkeypatch.setattr(lh.boto3, "resource", fake.resource)
+    monkeypatch.setattr(lh.boto3, "client", fake.client)
+    monkeypatch.setenv("PRICES_TABLE", "prices")
+    monkeypatch.setenv("HISTORY_TABLE", "history")
+    monkeypatch.setenv("SNAPSHOT_BUCKET", "snapshots")
+    tickers.frames = {"AAPL": frame([1.0, 2.0])}
+
+    with pytest.raises(RuntimeError, match="DynamoDB unavailable"):
+        lh.lambda_handler(sqs_event({"symbols": [{"symbol": "AAPL"}]}), None)
