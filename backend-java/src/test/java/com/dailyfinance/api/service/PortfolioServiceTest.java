@@ -29,6 +29,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.Optional;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -247,5 +249,26 @@ class PortfolioServiceTest {
         PortfolioSummary summary = portfolioService.getPortfolioSummary(1L);
 
         assertThat(summary.history()).extracting(HistoryPoint::value).containsOnly(new BigDecimal("120.00"));
+    }
+
+    @Test
+    void historyLooksUpEverySymbolAtTheSameTime() {
+        when(assetRepository.findByUserIdOrderBySymbol(1L)).thenReturn(List.of(
+            asset("AAPL", AssetType.STOCK, "1", "100", null),
+            asset("BTC", AssetType.CRYPTO, "1", "100", null)));
+        when(quoteRepository.findBySymbols(Set.of("AAPL", "BTC-USD"))).thenReturn(Map.of(
+            "AAPL", quote("AAPL", "100"), "BTC-USD", quote("BTC-USD", "100")));
+        CountDownLatch bothStarted = new CountDownLatch(2);
+        when(quoteRepository.findCloses(any(), any())).thenAnswer(call -> {
+            bothStarted.countDown();
+            if (!bothStarted.await(5, TimeUnit.SECONDS)) {
+                throw SdkClientException.create("history lookups ran one at a time");
+            }
+            return new TreeMap<>(Map.of(TODAY.minusDays(29), new BigDecimal("50")));
+        });
+
+        List<HistoryPoint> history = portfolioService.getPortfolioSummary(1L).history();
+
+        assertThat(history.get(0).value()).isEqualByComparingTo("100.00");
     }
 }
