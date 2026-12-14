@@ -1,7 +1,6 @@
 import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
-import axios from 'axios';
+import api from '../../api';
 
-const API_BASE = 'http://localhost:8080/api/v1';
 
 /**
  * Async thunk: Fetch portfolio summary from Spring Boot API.
@@ -10,7 +9,7 @@ export const fetchPortfolioSummary = createAsyncThunk(
   'portfolio/fetchSummary',
   async (_, { rejectWithValue }) => {
     try {
-      const response = await axios.get(`${API_BASE}/portfolio/summary`);
+      const response = await api.get('/portfolio/summary');
       return response.data;
     } catch (error) {
       return rejectWithValue(error.response?.data || 'Failed to fetch portfolio');
@@ -25,7 +24,7 @@ export const createAsset = createAsyncThunk(
   'portfolio/createAsset',
   async (assetData, { rejectWithValue }) => {
     try {
-      const response = await axios.post(`${API_BASE}/assets`, assetData);
+      const response = await api.post('/assets', assetData);
       return response.data;
     } catch (error) {
       return rejectWithValue(error.response?.data || 'Failed to create asset');
@@ -40,7 +39,7 @@ export const deleteAsset = createAsyncThunk(
   'portfolio/deleteAsset',
   async (id, { rejectWithValue }) => {
     try {
-      await axios.delete(`${API_BASE}/assets/${id}`);
+      await api.delete(`/assets/${id}`);
       return id;
     } catch (error) {
       return rejectWithValue(error.response?.data || 'Failed to delete asset');

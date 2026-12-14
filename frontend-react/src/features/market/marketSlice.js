@@ -1,13 +1,12 @@
 import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
-import axios from 'axios';
+import api from '../../api';
 
-const API_BASE = 'http://localhost:8080/api/v1';
 
 export const fetchMarketPrices = createAsyncThunk(
   'market/fetchPrices',
   async (_, { rejectWithValue }) => {
     try {
-      const response = await axios.get(`${API_BASE}/market/prices`);
+      const response = await api.get('/market/prices');
       return response.data;
     } catch (error) {
       return rejectWithValue(error.response?.data || 'Failed to fetch market data');
@@ -19,7 +18,7 @@ export const fetchTrending = createAsyncThunk(
   'market/fetchTrending',
   async (_, { rejectWithValue }) => {
     try {
-      const response = await axios.get(`${API_BASE}/market/trending`);
+      const response = await api.get('/market/trending');
       return response.data;
     } catch (error) {
       return rejectWithValue(error.response?.data || 'Failed to fetch trending');
@@ -31,7 +30,7 @@ export const fetchNews = createAsyncThunk(
   'market/fetchNews',
   async (_, { rejectWithValue }) => {
     try {
-      const response = await axios.get(`${API_BASE}/market/news`);
+      const response = await api.get('/market/news');
       return response.data;
     } catch (error) {
       return rejectWithValue(error.response?.data || 'Failed to fetch news');
