@@ -169,10 +169,10 @@ Each response has an `X-Request-Id` header. The API logs it with method, path, s
 
 ```bash
 pip install boto3
-python infrastructure/deploy.py --environment prod
+python infrastructure/deploy.py --environment prod --alert-email you@example.com
 ```
 
-The stack has the SQS queue and dead-letter queue, the Lambda and its IAM role, two on-demand DynamoDB tables and the snapshot bucket (90-day expiry, public access blocked). The role can only write to those two tables, put objects under `quotes/` in that bucket and read from that queue. There is no VPC, NAT gateway or always-on compute. The template does not include the API or Postgres; those run in Docker.
+The stack has the SQS queue and dead-letter queue, the Lambda and its IAM role, two on-demand DynamoDB tables and the snapshot bucket (90-day expiry, public access blocked). A CloudWatch alarm goes off when any message reaches the dead-letter queue and notifies an SNS topic. `--alert-email` subscribes an address to that topic, and AWS sends it a confirmation link first. The role can only write to those two tables, put objects under `quotes/` in that bucket and read from that queue. There is no VPC, NAT gateway or always-on compute. The template does not include the API or Postgres; those run in Docker.
 
 ## Tests
 
