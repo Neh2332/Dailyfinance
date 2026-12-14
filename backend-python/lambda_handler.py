@@ -1,7 +1,8 @@
 """Daily Finance price fetcher.
 
 Reads symbol lists from SQS messages (or a direct invocation), pulls a month of
-daily closes per symbol from Yahoo Finance with yfinance, and stores:
+daily closes per symbol from Yahoo Finance with yfinance, several symbols at a
+time, and stores:
 
 * the latest quote per symbol in the prices table,
 * one close per symbol per day in the price history table,
@@ -10,6 +11,10 @@ daily closes per symbol from Yahoo Finance with yfinance, and stores:
 A symbol that Yahoo cannot price is reported in ``failed`` and skipped. When
 no symbol can be priced, or storage fails, the run raises so SQS retries the
 message and, after three tries, moves it to the dead-letter queue.
+
+Each SQS message carries the API's X-Request-Id as the ``requestId`` attribute.
+Log lines include it as ``apiRequestIds`` so a failed refresh can be traced
+back to the call that queued it.
 """
 
 import functools
@@ -18,6 +23,7 @@ import logging
 import math
 import os
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from decimal import ROUND_HALF_EVEN, Decimal
 
@@ -38,17 +44,25 @@ DEFAULT_SYMBOLS = [
 SKIPPED_TYPES = {"CASH"}
 PRICE_PLACES = Decimal("0.0001")
 PERCENT_PLACES = Decimal("0.01")
+FETCH_WORKERS = 8
 
 
 def lambda_handler(event, context):
     requested = parse_symbols(event)
-    quotes, failed = [], []
-    for symbol, asset_type in requested.items():
+    trace = {"apiRequestIds": request_ids(event)}
+
+    def attempt(item):
+        symbol, asset_type = item
         try:
-            quotes.append(fetch_quote(symbol, asset_type))
+            return symbol, fetch_quote(symbol, asset_type)
         except Exception as error:
-            log.warning("Could not price %s: %s", symbol, error)
-            failed.append(symbol)
+            log.warning("Could not price %s: %s", symbol, error, extra=trace)
+            return symbol, None
+
+    with ThreadPoolExecutor(max_workers=FETCH_WORKERS) as pool:
+        results = list(pool.map(attempt, requested.items()))
+    quotes = [quote for _, quote in results if quote is not None]
+    failed = [symbol for symbol, quote in results if quote is None]
 
     if not quotes and failed:
         raise RuntimeError(f"Could not price any of {', '.join(failed)}")
@@ -56,8 +70,17 @@ def lambda_handler(event, context):
         run_id = getattr(context, "aws_request_id", None) or str(uuid.uuid4())
         store(quotes, datetime.now(timezone.utc), run_id)
 
-    log.info("Updated %d symbols, %d failed", len(quotes), len(failed))
+    log.info("Updated %d symbols, %d failed", len(quotes), len(failed), extra=trace)
     return {"updated": [quote["symbol"] for quote in quotes], "failed": failed}
+
+
+def request_ids(event):
+    ids = []
+    for record in event.get("Records", []):
+        value = record.get("messageAttributes", {}).get("requestId", {}).get("stringValue")
+        if value and value not in ids:
+            ids.append(value)
+    return ids
 
 
 def parse_symbols(event):
