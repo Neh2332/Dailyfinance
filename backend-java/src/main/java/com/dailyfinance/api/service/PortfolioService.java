@@ -129,7 +129,7 @@ public class PortfolioService {
     }
 
     private AssetResponse respond(Asset asset) {
-        return AssetResponse.from(asset, latestQuotes(List.of(asset)).orElse(Map.of()).get(asset.getSymbol()));
+        return AssetResponse.from(asset, latestQuotes(List.of(asset)).orElse(Map.of()).get(asset.getType().marketSymbol(asset.getSymbol())));
     }
 
     private Optional<Map<String, Quote>> latestQuotes(List<Asset> holdings) {
@@ -147,7 +147,7 @@ public class PortfolioService {
 
     private static List<AssetResponse> value(List<Asset> holdings, Map<String, Quote> quotes) {
         return holdings.stream()
-            .map(asset -> AssetResponse.from(asset, quotes.get(asset.getSymbol())))
+            .map(asset -> AssetResponse.from(asset, quotes.get(asset.getType().marketSymbol(asset.getSymbol()))))
             .toList();
     }
 
@@ -156,8 +156,9 @@ public class PortfolioService {
         LocalDate first = today.minusDays(HISTORY_DAYS - 1L);
         Map<String, NavigableMap<LocalDate, BigDecimal>> closes = new HashMap<>();
         for (AssetResponse asset : assets) {
-            if (asset.priceSource() == PriceSource.MARKET && !closes.containsKey(asset.symbol())) {
-                closes.put(asset.symbol(), closesSince(asset.symbol(), first));
+            String symbol = asset.type().marketSymbol(asset.symbol());
+            if (asset.priceSource() == PriceSource.MARKET && !closes.containsKey(symbol)) {
+                closes.put(symbol, closesSince(symbol, first));
             }
         }
 
@@ -165,7 +166,7 @@ public class PortfolioService {
         for (LocalDate day = first; !day.isAfter(today); day = day.plusDays(1)) {
             BigDecimal total = BigDecimal.ZERO;
             for (AssetResponse asset : assets) {
-                total = total.add(valueOn(day, today, asset, closes.getOrDefault(asset.symbol(), new TreeMap<>())));
+                total = total.add(valueOn(day, today, asset, closes.getOrDefault(asset.type().marketSymbol(asset.symbol()), new TreeMap<>())));
             }
             points.add(new HistoryPoint(day.toString(), Money.amount(total)));
         }

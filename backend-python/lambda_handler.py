@@ -30,8 +30,8 @@ DEFAULT_SYMBOLS = [
     {"symbol": "GOOGL", "type": "STOCK"},
     {"symbol": "MSFT", "type": "STOCK"},
     {"symbol": "NVDA", "type": "STOCK"},
-    {"symbol": "BTC", "type": "CRYPTO"},
-    {"symbol": "ETH", "type": "CRYPTO"},
+    {"symbol": "BTC-USD", "type": "CRYPTO"},
+    {"symbol": "ETH-USD", "type": "CRYPTO"},
 ]
 SKIPPED_TYPES = {"CASH"}
 PRICE_PLACES = Decimal("0.0001")
@@ -74,16 +74,12 @@ def parse_symbols(event):
     return requested
 
 
-def yahoo_symbol(symbol, asset_type):
-    return f"{symbol}-USD" if asset_type == "CRYPTO" else symbol
-
-
 def to_decimal(value, places=PRICE_PLACES):
     return Decimal(str(value)).quantize(places, rounding=ROUND_HALF_EVEN)
 
 
 def fetch_quote(symbol, asset_type):
-    history = yf.Ticker(yahoo_symbol(symbol, asset_type)).history(period="1mo", interval="1d", auto_adjust=False)
+    history = yf.Ticker(symbol).history(period="1mo", interval="1d", auto_adjust=False)
     if history.empty or "Close" not in history:
         raise ValueError("no price data returned")
     closes = history["Close"].dropna()

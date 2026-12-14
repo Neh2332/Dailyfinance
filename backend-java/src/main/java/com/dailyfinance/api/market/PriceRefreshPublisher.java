@@ -33,7 +33,7 @@ public class PriceRefreshPublisher {
         SortedMap<String, AssetType> symbols = new TreeMap<>();
         assets.stream()
             .filter(asset -> asset.getType() != AssetType.CASH)
-            .forEach(asset -> symbols.putIfAbsent(asset.getSymbol(), asset.getType()));
+            .forEach(asset -> symbols.putIfAbsent(asset.getType().marketSymbol(asset.getSymbol()), asset.getType()));
         return symbols;
     }
 

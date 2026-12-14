@@ -141,7 +141,7 @@ Example `POST /assets` body:
 }
 ```
 
-`type` is one of `STOCK`, `ETF`, `CRYPTO`, `BOND` or `CASH`. `quantity` must be above zero, and the prices can't be negative. `currentPrice` is optional and is only used when there is no market quote. Crypto symbols are looked up on Yahoo as `SYMBOL-USD`.
+`type` is one of `STOCK`, `ETF`, `CRYPTO`, `BOND` or `CASH`. `quantity` must be above zero, and the prices can't be negative. `currentPrice` is optional and is only used when there is no market quote. Crypto symbols are looked up on Yahoo as `SYMBOL-USD`, and prices are stored under the Yahoo symbol, so `ETH` the stock and `ETH` the coin never share a price.
 
 Amounts are rounded to cents with banker's rounding (`HALF_EVEN`), and percentages are `null` when the cost basis is zero.
 

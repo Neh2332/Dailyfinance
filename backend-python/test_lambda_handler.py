@@ -91,11 +91,11 @@ def test_stores_latest_quote_history_and_snapshot(aws, tickers):
 
     result = lh.lambda_handler(sqs_event({"symbols": [
         {"symbol": "aapl", "type": "STOCK"},
-        {"symbol": "BTC", "type": "CRYPTO"},
+        {"symbol": "btc-usd", "type": "CRYPTO"},
         {"symbol": "SAVINGS", "type": "CASH"},
     ]}), None)
 
-    assert result == {"updated": ["AAPL", "BTC"], "failed": []}
+    assert result == {"updated": ["AAPL", "BTC-USD"], "failed": []}
     assert tickers.requested == ["AAPL", "BTC-USD"]
 
     apple, bitcoin = aws.tables["prices"].items
@@ -115,7 +115,7 @@ def test_stores_latest_quote_history_and_snapshot(aws, tickers):
     snapshot = aws.objects[0]
     assert snapshot["Bucket"] == "snapshots"
     assert snapshot["Key"].startswith("quotes/date=")
-    assert [quote["symbol"] for quote in json.loads(snapshot["Body"])["quotes"]] == ["AAPL", "BTC"]
+    assert [quote["symbol"] for quote in json.loads(snapshot["Body"])["quotes"]] == ["AAPL", "BTC-USD"]
 
 
 def test_unknown_symbol_fails_alone(aws, tickers):
