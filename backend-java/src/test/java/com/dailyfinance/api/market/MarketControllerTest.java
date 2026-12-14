@@ -24,7 +24,8 @@ import software.amazon.awssdk.services.sqs.model.SendMessageRequest;
 
 import java.math.BigDecimal;
 import java.time.Instant;
-import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -73,11 +74,15 @@ class MarketControllerTest {
         assetRepository.save(new Asset(symbol, symbol, type, BigDecimal.ONE, BigDecimal.TEN, null, erin.getId()));
     }
 
+    private static Quote quote(String symbol, AssetType type) {
+        return new Quote(symbol, type, new BigDecimal("338.81"), new BigDecimal("338.65"), new BigDecimal("0.16"),
+            new BigDecimal("0.05"), 6366225L, Instant.parse("2026-12-14T15:22:33Z"));
+    }
+
     @Test
     void pricesComeFromTheQuoteStore() throws Exception {
-        when(quoteRepository.findAll()).thenReturn(List.of(new Quote("AAPL", AssetType.STOCK, new BigDecimal("338.81"),
-            new BigDecimal("338.65"), new BigDecimal("0.16"), new BigDecimal("0.05"), 6366225L,
-            Instant.parse("2026-12-14T15:22:33Z"))));
+        hold("AAPL", AssetType.STOCK);
+        when(quoteRepository.findBySymbols(any())).thenReturn(Map.of("AAPL", quote("AAPL", AssetType.STOCK)));
 
         mockMvc.perform(get("/api/v1/market/prices").with(asErin()))
             .andExpect(status().isOk())
@@ -88,8 +93,35 @@ class MarketControllerTest {
     }
 
     @Test
+    void pricesCoverOnlyTheCallersHoldings() throws Exception {
+        User frank = userRepository.save(new User("frank", "unused-hash"));
+        assetRepository.save(new Asset("TSLA", "Tesla", AssetType.STOCK, BigDecimal.ONE, BigDecimal.TEN, null, frank.getId()));
+        hold("AAPL", AssetType.STOCK);
+        hold("SAVINGS", AssetType.CASH);
+        when(quoteRepository.findBySymbols(any())).thenReturn(Map.of("AAPL", quote("AAPL", AssetType.STOCK)));
+
+        mockMvc.perform(get("/api/v1/market/prices").with(asErin()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.length()").value(1))
+            .andExpect(jsonPath("$[0].symbol").value("AAPL"));
+
+        verify(quoteRepository).findBySymbols(Set.of("AAPL"));
+    }
+
+    @Test
+    void pricesWithoutMarketHoldingsAreEmpty() throws Exception {
+        hold("SAVINGS", AssetType.CASH);
+        when(quoteRepository.findBySymbols(any())).thenReturn(Map.of());
+
+        mockMvc.perform(get("/api/v1/market/prices").with(asErin()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$").isEmpty());
+    }
+
+    @Test
     void unreachableQuoteStoreIsServiceUnavailable() throws Exception {
-        when(quoteRepository.findAll()).thenThrow(SdkClientException.create("connection refused"));
+        hold("AAPL", AssetType.STOCK);
+        when(quoteRepository.findBySymbols(any())).thenThrow(SdkClientException.create("connection refused"));
 
         mockMvc.perform(get("/api/v1/market/prices").with(asErin()))
             .andExpect(status().isServiceUnavailable())
