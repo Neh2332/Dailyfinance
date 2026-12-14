@@ -1,6 +1,7 @@
 package com.dailyfinance.api.market;
 
 import com.dailyfinance.api.controller.CurrentUser;
+import com.dailyfinance.api.ratelimit.RateLimiter;
 import com.dailyfinance.api.service.PortfolioService;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -23,12 +24,14 @@ public class MarketController {
     private final QuoteRepository quoteRepository;
     private final PriceRefreshPublisher publisher;
     private final PortfolioService portfolioService;
+    private final RateLimiter rateLimiter;
 
     public MarketController(QuoteRepository quoteRepository, PriceRefreshPublisher publisher,
-                            PortfolioService portfolioService) {
+                            PortfolioService portfolioService, RateLimiter rateLimiter) {
         this.quoteRepository = quoteRepository;
         this.publisher = publisher;
         this.portfolioService = portfolioService;
+        this.rateLimiter = rateLimiter;
     }
 
     @GetMapping("/prices")
@@ -41,7 +44,9 @@ public class MarketController {
     @PostMapping("/refresh")
     @ResponseStatus(HttpStatus.ACCEPTED)
     public RefreshResponse refresh(@AuthenticationPrincipal Jwt jwt) {
-        return new RefreshResponse(publisher.publish(portfolioService.marketSymbols(CurrentUser.id(jwt))));
+        Long userId = CurrentUser.id(jwt);
+        rateLimiter.refresh(userId);
+        return new RefreshResponse(publisher.publish(portfolioService.marketSymbols(userId)));
     }
 
     public record RefreshResponse(List<String> symbols) {

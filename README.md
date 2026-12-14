@@ -124,8 +124,10 @@ Every route is under `/api/v1`. All of them except register and login need an `A
 | POST | `/assets` | Add a holding. 201 |
 | PUT | `/assets/{id}` | Replace a holding |
 | DELETE | `/assets/{id}` | Remove a holding. 204 |
-| GET | `/market/prices` | Every stored quote |
+| GET | `/market/prices` | Latest quotes for the symbols you hold |
 | POST | `/market/refresh` | Queue a price fetch for the symbols you hold. 202 with the symbols sent |
+
+Sign-in allows 10 attempts a minute from one address, registration 5 an hour, and price refresh 2 a minute per user. Past the limit the API returns 429 with a `Retry-After` header. The counters live in memory, so each API instance counts on its own.
 
 `GET /actuator/health`, `/actuator/health/liveness` and `/actuator/health/readiness` are public.
 
