@@ -9,13 +9,11 @@ import software.amazon.awssdk.services.dynamodb.model.BatchGetItemRequest;
 import software.amazon.awssdk.services.dynamodb.model.BatchGetItemResponse;
 import software.amazon.awssdk.services.dynamodb.model.KeysAndAttributes;
 import software.amazon.awssdk.services.dynamodb.model.QueryRequest;
-import software.amazon.awssdk.services.dynamodb.model.ScanRequest;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.Collection;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -36,14 +34,6 @@ public class DynamoQuoteRepository implements QuoteRepository {
         this.dynamoDb = dynamoDb;
         this.pricesTable = properties.pricesTable();
         this.historyTable = properties.historyTable();
-    }
-
-    @Override
-    public List<Quote> findAll() {
-        return dynamoDb.scanPaginator(ScanRequest.builder().tableName(pricesTable).build()).items().stream()
-            .map(DynamoQuoteRepository::toQuote)
-            .sorted(Comparator.comparing(Quote::symbol))
-            .toList();
     }
 
     @Override

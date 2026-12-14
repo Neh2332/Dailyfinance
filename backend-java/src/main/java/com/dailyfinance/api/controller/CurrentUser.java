@@ -2,12 +2,12 @@ package com.dailyfinance.api.controller;
 
 import org.springframework.security.oauth2.jwt.Jwt;
 
-final class CurrentUser {
+public final class CurrentUser {
 
     private CurrentUser() {
     }
 
-    static Long id(Jwt jwt) {
+    public static Long id(Jwt jwt) {
         return Long.valueOf(jwt.getSubject());
     }
 }

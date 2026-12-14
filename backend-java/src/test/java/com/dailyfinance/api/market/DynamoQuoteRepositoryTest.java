@@ -95,17 +95,17 @@ class DynamoQuoteRepositoryTest {
     }
 
     @Test
-    void findAllMapsEveryAttribute() {
-        List<Quote> quotes = repository.findAll();
+    void findBySymbolsMapsEveryAttribute() {
+        Map<String, Quote> quotes = repository.findBySymbols(List.of("AAPL", "BTC"));
 
-        assertThat(quotes).extracting(Quote::symbol).containsExactly("AAPL", "BTC");
-        Quote apple = quotes.get(0);
+        assertThat(quotes).containsOnlyKeys("AAPL", "BTC");
+        Quote apple = quotes.get("AAPL");
         assertThat(apple.type()).isEqualTo(AssetType.STOCK);
         assertThat(apple.price()).isEqualByComparingTo("338.81");
         assertThat(apple.changePercent()).isEqualByComparingTo("0.05");
         assertThat(apple.volume()).isEqualTo(1000L);
         assertThat(apple.updatedAt()).isEqualTo(Instant.parse("2026-12-14T15:22:33Z"));
-        assertThat(quotes.get(1).changePercent()).isNull();
+        assertThat(quotes.get("BTC").changePercent()).isNull();
     }
 
     @Test

@@ -1,5 +1,6 @@
 package com.dailyfinance.api.market;
 
+import com.dailyfinance.api.controller.CurrentUser;
 import com.dailyfinance.api.service.PortfolioService;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -11,6 +12,9 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 
 @RestController
 @RequestMapping("/api/v1/market")
@@ -28,15 +32,16 @@ public class MarketController {
     }
 
     @GetMapping("/prices")
-    public List<Quote> prices() {
-        return quoteRepository.findAll();
+    public List<Quote> prices(@AuthenticationPrincipal Jwt jwt) {
+        Set<String> symbols = portfolioService.marketSymbols(CurrentUser.id(jwt)).keySet();
+        Map<String, Quote> quotes = quoteRepository.findBySymbols(symbols);
+        return symbols.stream().map(quotes::get).filter(Objects::nonNull).toList();
     }
 
     @PostMapping("/refresh")
     @ResponseStatus(HttpStatus.ACCEPTED)
     public RefreshResponse refresh(@AuthenticationPrincipal Jwt jwt) {
-        Long userId = Long.valueOf(jwt.getSubject());
-        return new RefreshResponse(publisher.publish(portfolioService.marketSymbols(userId)));
+        return new RefreshResponse(publisher.publish(portfolioService.marketSymbols(CurrentUser.id(jwt))));
     }
 
     public record RefreshResponse(List<String> symbols) {
