@@ -557,3 +557,46 @@ a:hover { text-decoration: underline; }
   font-size: 0.875rem;
   margin-bottom: var(--space-sm);
 }
+
+.page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-md);
+  flex-wrap: wrap;
+  margin-bottom: 1.5rem;
+}
+
+.page-title {
+  font-size: 1.5rem;
+  font-weight: 500;
+  color: var(--text-primary);
+}
+
+.refresh-control {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.refresh-control .form-error {
+  margin-bottom: 0;
+}
+
+.notice {
+  background: #FEF7E0;
+  border: 1px solid #F9DEA0;
+  border-radius: var(--radius-sm);
+  padding: 0.75rem var(--space-md);
+  margin-bottom: 1.5rem;
+  font-size: 0.875rem;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}

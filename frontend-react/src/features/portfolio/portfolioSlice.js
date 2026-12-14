@@ -1,50 +1,50 @@
 import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
 import api from '../../api';
+import { errorMessage } from '../../errors';
 
-
-/**
- * Async thunk: Fetch portfolio summary from Spring Boot API.
- */
 export const fetchPortfolioSummary = createAsyncThunk(
   'portfolio/fetchSummary',
   async (_, { rejectWithValue }) => {
     try {
-      const response = await api.get('/portfolio/summary');
-      return response.data;
+      const { data } = await api.get('/portfolio/summary');
+      return data;
     } catch (error) {
-      return rejectWithValue(error.response?.data || 'Failed to fetch portfolio');
+      return rejectWithValue(errorMessage(error, 'Could not load your portfolio'));
     }
   }
 );
 
-/**
- * Async thunk: Create a new asset.
- */
-export const createAsset = createAsyncThunk(
+function mutation(type, request, fallback) {
+  return createAsyncThunk(type, async (arg, { dispatch, rejectWithValue }) => {
+    try {
+      const result = await request(arg);
+      dispatch(fetchPortfolioSummary());
+      return result;
+    } catch (error) {
+      return rejectWithValue(errorMessage(error, fallback));
+    }
+  });
+}
+
+export const createAsset = mutation(
   'portfolio/createAsset',
-  async (assetData, { rejectWithValue }) => {
-    try {
-      const response = await api.post('/assets', assetData);
-      return response.data;
-    } catch (error) {
-      return rejectWithValue(error.response?.data || 'Failed to create asset');
-    }
-  }
+  async (asset) => (await api.post('/assets', asset)).data,
+  'Could not add the asset'
 );
 
-/**
- * Async thunk: Delete an asset.
- */
-export const deleteAsset = createAsyncThunk(
+export const updateAsset = mutation(
+  'portfolio/updateAsset',
+  async ({ id, ...asset }) => (await api.put(`/assets/${id}`, asset)).data,
+  'Could not update the asset'
+);
+
+export const deleteAsset = mutation(
   'portfolio/deleteAsset',
-  async (id, { rejectWithValue }) => {
-    try {
-      await api.delete(`/assets/${id}`);
-      return id;
-    } catch (error) {
-      return rejectWithValue(error.response?.data || 'Failed to delete asset');
-    }
-  }
+  async (id) => {
+    await api.delete(`/assets/${id}`);
+    return id;
+  },
+  'Could not remove the asset'
 );
 
 const portfolioSlice = createSlice({
@@ -55,14 +55,9 @@ const portfolioSlice = createSlice({
     loading: false,
     error: null,
   },
-  reducers: {
-    clearError: (state) => {
-      state.error = null;
-    },
-  },
+  reducers: {},
   extraReducers: (builder) => {
     builder
-      // Fetch Summary
       .addCase(fetchPortfolioSummary.pending, (state) => {
         state.loading = true;
         state.error = null;
@@ -70,22 +65,22 @@ const portfolioSlice = createSlice({
       .addCase(fetchPortfolioSummary.fulfilled, (state, action) => {
         state.loading = false;
         state.summary = action.payload;
-        state.assets = action.payload.assets || [];
+        state.assets = action.payload.assets;
       })
       .addCase(fetchPortfolioSummary.rejected, (state, action) => {
         state.loading = false;
         state.error = action.payload;
       })
-      // Create Asset
       .addCase(createAsset.fulfilled, (state, action) => {
         state.assets.push(action.payload);
       })
-      // Delete Asset
+      .addCase(updateAsset.fulfilled, (state, action) => {
+        state.assets = state.assets.map((asset) => (asset.id === action.payload.id ? action.payload : asset));
+      })
       .addCase(deleteAsset.fulfilled, (state, action) => {
-        state.assets = state.assets.filter((a) => a.id !== action.payload);
+        state.assets = state.assets.filter((asset) => asset.id !== action.payload);
       });
   },
 });
 
-export const { clearError } = portfolioSlice.actions;
 export default portfolioSlice.reducer;
