@@ -40,7 +40,7 @@ public class DataSeeder {
                 assetRepository.save(new Asset("CHECKING", "Checking Account", Asset.AssetType.CASH,
                     1.0, 5200.00, 5200.00, "default-user"));
 
-                System.out.println("✅ Database seeded with 9 sample assets.");
+                log.info("Seeded database with {} sample assets", assetRepository.count());
             }
         };
     }
