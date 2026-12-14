@@ -6,6 +6,7 @@ import com.dailyfinance.api.dto.AuthResponse;
 import com.dailyfinance.api.exception.ConflictException;
 import com.dailyfinance.api.model.User;
 import com.dailyfinance.api.repository.UserRepository;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
@@ -20,6 +21,8 @@ import java.time.Instant;
 
 @Service
 public class AuthService {
+
+    private static final String USERNAME_TAKEN = "Username is already taken";
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
@@ -36,16 +39,20 @@ public class AuthService {
 
     @Transactional
     public AuthResponse register(AuthRequest request) {
-        if (userRepository.existsByUsernameIgnoreCase(request.username())) {
-            throw new ConflictException("Username is already taken");
+        if (userRepository.existsByUsername(User.normalizeUsername(request.username()))) {
+            throw new ConflictException(USERNAME_TAKEN);
         }
-        User user = userRepository.save(new User(request.username(), passwordEncoder.encode(request.password())));
-        return issueToken(user);
+        try {
+            User user = userRepository.saveAndFlush(new User(request.username(), passwordEncoder.encode(request.password())));
+            return issueToken(user);
+        } catch (DataIntegrityViolationException e) {
+            throw new ConflictException(USERNAME_TAKEN);
+        }
     }
 
     @Transactional(readOnly = true)
     public AuthResponse login(AuthRequest request) {
-        User user = userRepository.findByUsernameIgnoreCase(request.username())
+        User user = userRepository.findByUsername(User.normalizeUsername(request.username()))
             .filter(found -> passwordEncoder.matches(request.password(), found.getPasswordHash()))
             .orElseThrow(() -> new BadCredentialsException("Invalid username or password"));
         return issueToken(user);
