@@ -49,14 +49,17 @@ class FakeAws:
     def __init__(self, fail=False):
         self.tables = {"prices": FakeTable(fail), "history": FakeTable(fail)}
         self.objects = []
+        self.created = []
 
     def resource(self, name):
+        self.created.append(name)
         return self
 
     def Table(self, name):
         return self.tables[name]
 
     def client(self, name):
+        self.created.append(name)
         return self
 
     def put_object(self, **kwargs):
@@ -72,6 +75,12 @@ def aws(monkeypatch):
     monkeypatch.setenv("HISTORY_TABLE", "history")
     monkeypatch.setenv("SNAPSHOT_BUCKET", "snapshots")
     return fake
+
+
+@pytest.fixture(autouse=True)
+def fresh_clients():
+    lh.dynamodb.cache_clear()
+    lh.s3.cache_clear()
 
 
 @pytest.fixture(autouse=True)
@@ -187,3 +196,17 @@ def test_storage_failure_is_raised_for_sqs_retry(monkeypatch, tickers):
 
     with pytest.raises(RuntimeError, match="DynamoDB unavailable"):
         lh.lambda_handler(sqs_event({"symbols": [{"symbol": "AAPL"}]}), None)
+
+
+class FakeContext:
+    aws_request_id = "3f1c0a7e-run"
+
+
+def test_clients_are_reused_and_snapshots_are_named_per_run(aws, tickers):
+    tickers.frames = {"AAPL": frame([1.0, 2.0])}
+
+    lh.lambda_handler(sqs_event({"symbols": [{"symbol": "AAPL"}]}), FakeContext())
+    lh.lambda_handler(sqs_event({"symbols": [{"symbol": "AAPL"}]}), FakeContext())
+
+    assert aws.created == ["dynamodb", "s3"]
+    assert aws.objects[0]["Key"].endswith("-3f1c0a7e-run.json")

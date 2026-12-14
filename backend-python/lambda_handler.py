@@ -12,10 +12,12 @@ no symbol can be priced, or storage fails, the run raises so SQS retries the
 message and, after three tries, moves it to the dead-letter queue.
 """
 
+import functools
 import json
 import logging
 import math
 import os
+import uuid
 from datetime import datetime, timezone
 from decimal import ROUND_HALF_EVEN, Decimal
 
@@ -51,7 +53,8 @@ def lambda_handler(event, context):
     if not quotes and failed:
         raise RuntimeError(f"Could not price any of {', '.join(failed)}")
     if quotes:
-        store(quotes, datetime.now(timezone.utc))
+        run_id = getattr(context, "aws_request_id", None) or str(uuid.uuid4())
+        store(quotes, datetime.now(timezone.utc), run_id)
 
     log.info("Updated %d symbols, %d failed", len(quotes), len(failed))
     return {"updated": [quote["symbol"] for quote in quotes], "failed": failed}
@@ -106,10 +109,19 @@ def fetch_quote(symbol, asset_type):
     }
 
 
-def store(quotes, now):
-    dynamodb = boto3.resource("dynamodb")
-    prices = dynamodb.Table(os.environ["PRICES_TABLE"])
-    history = dynamodb.Table(os.environ["HISTORY_TABLE"])
+@functools.cache
+def dynamodb():
+    return boto3.resource("dynamodb")
+
+
+@functools.cache
+def s3():
+    return boto3.client("s3")
+
+
+def store(quotes, now, run_id):
+    prices = dynamodb().Table(os.environ["PRICES_TABLE"])
+    history = dynamodb().Table(os.environ["HISTORY_TABLE"])
     updated_at = now.isoformat(timespec="seconds")
 
     with prices.batch_writer() as batch:
@@ -126,9 +138,9 @@ def store(quotes, now):
         "fetchedAt": updated_at,
         "quotes": [{key: value for key, value in quote.items() if key != "history"} for quote in quotes],
     }
-    boto3.client("s3").put_object(
+    s3().put_object(
         Bucket=os.environ["SNAPSHOT_BUCKET"],
-        Key=f"quotes/date={now:%Y-%m-%d}/{now:%H%M%S}.json",
+        Key=f"quotes/date={now:%Y-%m-%d}/{now:%H%M%S}-{run_id}.json",
         Body=json.dumps(snapshot, default=str).encode("utf-8"),
         ContentType="application/json",
     )
