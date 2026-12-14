@@ -34,6 +34,7 @@ jobs:
           cache-dependency-path: frontend-react/package-lock.json
       - run: npm ci
       - run: npm run lint
+      - run: npm test
       - run: npm run build
 
   lambda:
@@ -50,3 +51,10 @@ jobs:
           cache-dependency-path: backend-python/requirements-dev.txt
       - run: pip install -r requirements-dev.txt
       - run: pytest -q
+
+  images:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose config --quiet
+      - run: docker compose build api web
