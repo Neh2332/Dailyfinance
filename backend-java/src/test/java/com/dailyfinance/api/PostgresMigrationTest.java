@@ -1,5 +1,6 @@
 package com.dailyfinance.api;
 
+import com.dailyfinance.api.market.MarketHolding;
 import com.dailyfinance.api.market.QuoteRepository;
 import com.dailyfinance.api.model.Asset;
 import com.dailyfinance.api.model.AssetType;
@@ -21,6 +22,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.math.BigDecimal;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -84,6 +86,21 @@ class PostgresMigrationTest {
         assertThat(rows).hasSize(2);
         assertThat((BigDecimal) rows.get(1).get("quantity")).isEqualByComparingTo("40");
         assertThat((BigDecimal) rows.get(1).get("purchase_price")).isEqualByComparingTo("175.0000");
+    }
+
+    @Test
+    void marketHoldingsAreDistinctAndSkipCash() {
+        User ann = userRepository.save(new User("ann", "hash"));
+        User ben = userRepository.save(new User("ben", "hash"));
+        for (User user : List.of(ann, ben)) {
+            assetRepository.save(new Asset("MSFT", "Microsoft", AssetType.STOCK, BigDecimal.ONE, BigDecimal.TEN, null, user.getId()));
+            assetRepository.save(new Asset("RAINYDAY", "Savings", AssetType.CASH, BigDecimal.ONE, BigDecimal.ONE, null, user.getId()));
+        }
+
+        List<MarketHolding> holdings = assetRepository.findMarketHoldings();
+
+        assertThat(holdings).contains(new MarketHolding("MSFT", AssetType.STOCK)).doesNotHaveDuplicates();
+        assertThat(holdings).extracting(MarketHolding::type).doesNotContain(AssetType.CASH);
     }
 
     @Test

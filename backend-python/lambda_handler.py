@@ -1,7 +1,8 @@
 """Daily Finance price fetcher.
 
 Reads symbol lists from SQS messages (or a direct invocation), pulls a month of
-daily closes per symbol from Yahoo Finance with yfinance, and stores:
+daily closes per symbol from Yahoo Finance with yfinance, several symbols at a
+time, and stores:
 
 * the latest quote per symbol in the prices table,
 * one close per symbol per day in the price history table,
@@ -10,17 +11,27 @@ daily closes per symbol from Yahoo Finance with yfinance, and stores:
 A symbol that Yahoo cannot price is reported in ``failed`` and skipped. When
 no symbol can be priced, or storage fails, the run raises so SQS retries the
 message and, after three tries, moves it to the dead-letter queue.
+
+Each SQS message carries the API's X-Request-Id as the ``requestId`` attribute.
+Log lines include it as ``apiRequestIds`` so a failed refresh can be traced
+back to the call that queued it.
 """
 
+import functools
 import json
 import logging
 import math
 import os
+import tempfile
+import uuid
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from decimal import ROUND_HALF_EVEN, Decimal
 
 import boto3
 import yfinance as yf
+
+yf.set_tz_cache_location(os.path.join(tempfile.gettempdir(), "py-yfinance"))
 
 log = logging.getLogger()
 log.setLevel(logging.INFO)
@@ -36,25 +47,43 @@ DEFAULT_SYMBOLS = [
 SKIPPED_TYPES = {"CASH"}
 PRICE_PLACES = Decimal("0.0001")
 PERCENT_PLACES = Decimal("0.01")
+FETCH_WORKERS = 8
 
 
 def lambda_handler(event, context):
     requested = parse_symbols(event)
-    quotes, failed = [], []
-    for symbol, asset_type in requested.items():
+    trace = {"apiRequestIds": request_ids(event)}
+
+    def attempt(item):
+        symbol, asset_type = item
         try:
-            quotes.append(fetch_quote(symbol, asset_type))
+            return symbol, fetch_quote(symbol, asset_type)
         except Exception as error:
-            log.warning("Could not price %s: %s", symbol, error)
-            failed.append(symbol)
+            log.warning("Could not price %s: %s", symbol, error, extra=trace)
+            return symbol, None
+
+    with ThreadPoolExecutor(max_workers=FETCH_WORKERS) as pool:
+        results = list(pool.map(attempt, requested.items()))
+    quotes = [quote for _, quote in results if quote is not None]
+    failed = [symbol for symbol, quote in results if quote is None]
 
     if not quotes and failed:
         raise RuntimeError(f"Could not price any of {', '.join(failed)}")
     if quotes:
-        store(quotes, datetime.now(timezone.utc))
+        run_id = getattr(context, "aws_request_id", None) or str(uuid.uuid4())
+        store(quotes, datetime.now(timezone.utc), run_id)
 
-    log.info("Updated %d symbols, %d failed", len(quotes), len(failed))
+    log.info("Updated %d symbols, %d failed", len(quotes), len(failed), extra=trace)
     return {"updated": [quote["symbol"] for quote in quotes], "failed": failed}
+
+
+def request_ids(event):
+    ids = []
+    for record in event.get("Records", []):
+        value = record.get("messageAttributes", {}).get("requestId", {}).get("stringValue")
+        if value and value not in ids:
+            ids.append(value)
+    return ids
 
 
 def parse_symbols(event):
@@ -106,10 +135,19 @@ def fetch_quote(symbol, asset_type):
     }
 
 
-def store(quotes, now):
-    dynamodb = boto3.resource("dynamodb")
-    prices = dynamodb.Table(os.environ["PRICES_TABLE"])
-    history = dynamodb.Table(os.environ["HISTORY_TABLE"])
+@functools.cache
+def dynamodb():
+    return boto3.resource("dynamodb")
+
+
+@functools.cache
+def s3():
+    return boto3.client("s3")
+
+
+def store(quotes, now, run_id):
+    prices = dynamodb().Table(os.environ["PRICES_TABLE"])
+    history = dynamodb().Table(os.environ["HISTORY_TABLE"])
     updated_at = now.isoformat(timespec="seconds")
 
     with prices.batch_writer() as batch:
@@ -126,9 +164,9 @@ def store(quotes, now):
         "fetchedAt": updated_at,
         "quotes": [{key: value for key, value in quote.items() if key != "history"} for quote in quotes],
     }
-    boto3.client("s3").put_object(
+    s3().put_object(
         Bucket=os.environ["SNAPSHOT_BUCKET"],
-        Key=f"quotes/date={now:%Y-%m-%d}/{now:%H%M%S}.json",
+        Key=f"quotes/date={now:%Y-%m-%d}/{now:%H%M%S}-{run_id}.json",
         Body=json.dumps(snapshot, default=str).encode("utf-8"),
         ContentType="application/json",
     )

@@ -39,8 +39,8 @@ flowchart LR
     Lambda --> Yahoo["Yahoo Finance"]
 ```
 
-1. The API sends the symbols users hold to the SQS queue, every 15 minutes and whenever someone presses Refresh prices. Cash is skipped.
-2. The queue triggers the Lambda. It fetches each symbol's last month of daily bars, writes the latest quote and each daily close to DynamoDB and saves a JSON snapshot of the run to S3. A symbol Yahoo can't price is logged and the rest still save. If no symbol can be priced, or the write fails, the run raises, so SQS retries it and then moves it to the dead-letter queue.
+1. The API sends the symbols users hold to the SQS queue, every 15 minutes and whenever someone presses Refresh prices. Cash is skipped. Symbols go out 20 to a message, and each message carries the `X-Request-Id` of the call that queued it.
+2. The queue triggers the Lambda. It fetches each symbol's last month of daily bars, eight at a time, writes the latest quote and each daily close to DynamoDB and saves a JSON snapshot of the run to S3. A symbol Yahoo can't price is logged and the rest still save. If no symbol can be priced, or the write fails, the run raises, so SQS retries it and then moves it to the dead-letter queue.
 3. The API values each holding at its stored market price. Without one it falls back to a manual price you entered, then to the purchase price. Each holding reports which one it used (`MARKET`, `MANUAL` or `COST`).
 4. If DynamoDB is down, the summary still loads from manual and cost prices and sets `marketDataAvailable` to `false`.
 

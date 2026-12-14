@@ -1,4 +1,6 @@
 import json
+import logging
+import threading
 from datetime import date
 from decimal import Decimal
 
@@ -49,14 +51,17 @@ class FakeAws:
     def __init__(self, fail=False):
         self.tables = {"prices": FakeTable(fail), "history": FakeTable(fail)}
         self.objects = []
+        self.created = []
 
     def resource(self, name):
+        self.created.append(name)
         return self
 
     def Table(self, name):
         return self.tables[name]
 
     def client(self, name):
+        self.created.append(name)
         return self
 
     def put_object(self, **kwargs):
@@ -72,6 +77,12 @@ def aws(monkeypatch):
     monkeypatch.setenv("HISTORY_TABLE", "history")
     monkeypatch.setenv("SNAPSHOT_BUCKET", "snapshots")
     return fake
+
+
+@pytest.fixture(autouse=True)
+def fresh_clients():
+    lh.dynamodb.cache_clear()
+    lh.s3.cache_clear()
 
 
 @pytest.fixture(autouse=True)
@@ -96,7 +107,7 @@ def test_stores_latest_quote_history_and_snapshot(aws, tickers):
     ]}), None)
 
     assert result == {"updated": ["AAPL", "BTC-USD"], "failed": []}
-    assert tickers.requested == ["AAPL", "BTC-USD"]
+    assert sorted(tickers.requested) == ["AAPL", "BTC-USD"]
 
     apple, bitcoin = aws.tables["prices"].items
     assert apple["price"] == Decimal("110.0000")
@@ -166,7 +177,7 @@ def test_direct_invocation_without_symbols_uses_defaults(aws, tickers):
     with pytest.raises(RuntimeError):
         lh.lambda_handler({}, None)
 
-    assert tickers.requested == ["AAPL", "GOOGL", "MSFT", "NVDA", "BTC-USD", "ETH-USD"]
+    assert sorted(tickers.requested) == ["AAPL", "BTC-USD", "ETH-USD", "GOOGL", "MSFT", "NVDA"]
 
 
 def test_run_fails_for_sqs_retry_when_every_symbol_fails(aws, tickers):
@@ -187,3 +198,43 @@ def test_storage_failure_is_raised_for_sqs_retry(monkeypatch, tickers):
 
     with pytest.raises(RuntimeError, match="DynamoDB unavailable"):
         lh.lambda_handler(sqs_event({"symbols": [{"symbol": "AAPL"}]}), None)
+
+
+class FakeContext:
+    aws_request_id = "3f1c0a7e-run"
+
+
+def test_clients_are_reused_and_snapshots_are_named_per_run(aws, tickers):
+    tickers.frames = {"AAPL": frame([1.0, 2.0])}
+
+    lh.lambda_handler(sqs_event({"symbols": [{"symbol": "AAPL"}]}), FakeContext())
+    lh.lambda_handler(sqs_event({"symbols": [{"symbol": "AAPL"}]}), FakeContext())
+
+    assert aws.created == ["dynamodb", "s3"]
+    assert aws.objects[0]["Key"].endswith("-3f1c0a7e-run.json")
+
+
+def test_symbols_are_fetched_at_the_same_time(aws, tickers, monkeypatch):
+    both_started = threading.Barrier(2, timeout=5)
+
+    class WaitingTicker(FakeTicker):
+        def history(self, **kwargs):
+            both_started.wait()
+            return frame([1.0, 2.0])
+
+    monkeypatch.setattr(lh.yf, "Ticker", WaitingTicker)
+
+    result = lh.lambda_handler({"symbols": [{"symbol": "AAPL"}, {"symbol": "MSFT"}]}, None)
+
+    assert result == {"updated": ["AAPL", "MSFT"], "failed": []}
+
+
+def test_logs_carry_the_api_request_id(aws, tickers, caplog):
+    tickers.frames = {"AAPL": frame([1.0, 2.0])}
+    event = sqs_event({"symbols": [{"symbol": "AAPL"}, {"symbol": "NOPE"}]})
+    event["Records"][0]["messageAttributes"] = {"requestId": {"stringValue": "req-42", "dataType": "String"}}
+
+    with caplog.at_level(logging.INFO):
+        lh.lambda_handler(event, None)
+
+    assert [record.apiRequestIds for record in caplog.records] == [["req-42"], ["req-42"]]

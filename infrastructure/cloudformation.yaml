@@ -119,6 +119,8 @@ Resources:
       Role: !GetAtt PriceFetchRole.Arn
       Timeout: 120
       MemorySize: 512
+      LoggingConfig:
+        LogFormat: JSON
       Code:
         S3Bucket: !Ref CodeBucket
         S3Key: !Ref CodeKey

@@ -28,7 +28,7 @@ public class ScheduledPriceRefresh {
                fixedDelayString = "${dailyfinance.prices.refresh-interval:PT15M}")
     public void requestRefresh() {
         try {
-            List<String> symbols = publisher.publish(PriceRefreshPublisher.marketSymbols(assetRepository.findAll()));
+            List<String> symbols = publisher.publish(PriceRefreshPublisher.marketSymbolsOf(assetRepository.findMarketHoldings()));
             log.info("Requested a price refresh for {} symbols", symbols.size());
         } catch (SdkException e) {
             log.warn("Could not request a price refresh: {}", e.getMessage());
