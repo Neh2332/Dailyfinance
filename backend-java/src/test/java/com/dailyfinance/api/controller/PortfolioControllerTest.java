@@ -47,7 +47,10 @@ class PortfolioControllerTest {
     @Test
     void createAssetWithMissingFieldsIsBadRequest() throws Exception {
         mockMvc.perform(post("/api/v1/assets").contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"No symbol\"}"))
-            .andExpect(status().isBadRequest());
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.detail").value("Request validation failed"))
+            .andExpect(jsonPath("$.errors.symbol").exists())
+            .andExpect(jsonPath("$.errors.quantity").exists());
     }
 
     @Test
@@ -57,14 +60,15 @@ class PortfolioControllerTest {
             """;
 
         mockMvc.perform(put("/api/v1/assets/1").contentType(MediaType.APPLICATION_JSON).content(body))
-            .andExpect(status().isBadRequest());
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.status").value(400));
     }
 
     @Test
     void missingAssetIsNotFound() throws Exception {
         mockMvc.perform(get("/api/v1/assets/9999"))
             .andExpect(status().isNotFound())
-            .andExpect(jsonPath("$.error").value("Asset not found with ID: 9999"));
+            .andExpect(jsonPath("$.detail").value("Asset not found with ID: 9999"));
     }
 
     @Test

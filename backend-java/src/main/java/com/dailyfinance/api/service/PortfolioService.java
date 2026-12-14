@@ -4,6 +4,7 @@ import com.dailyfinance.api.dto.AssetRequest;
 import com.dailyfinance.api.dto.AssetResponse;
 import com.dailyfinance.api.dto.HistoryPoint;
 import com.dailyfinance.api.dto.PortfolioSummary;
+import com.dailyfinance.api.exception.NotFoundException;
 import com.dailyfinance.api.model.Asset;
 import com.dailyfinance.api.model.AssetType;
 import com.dailyfinance.api.repository.AssetRepository;
@@ -17,7 +18,6 @@ import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
-import java.util.NoSuchElementException;
 import java.util.Random;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -104,7 +104,7 @@ public class PortfolioService {
 
     private Asset findAsset(Long id) {
         return assetRepository.findById(id)
-            .orElseThrow(() -> new NoSuchElementException("Asset not found with ID: " + id));
+            .orElseThrow(() -> new NotFoundException("Asset not found with ID: " + id));
     }
 
     private static BigDecimal sum(List<AssetResponse> assets, Function<AssetResponse, BigDecimal> field) {

@@ -6,7 +6,6 @@ import com.dailyfinance.api.dto.PortfolioSummary;
 import com.dailyfinance.api.service.PortfolioService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -14,11 +13,10 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
-import java.util.Map;
-import java.util.NoSuchElementException;
 
 @RestController
 @RequestMapping("/api/v1")
@@ -41,35 +39,24 @@ public class PortfolioController {
     }
 
     @GetMapping("/assets/{id}")
-    public ResponseEntity<?> getAssetById(@PathVariable Long id) {
-        try {
-            return ResponseEntity.ok(portfolioService.getAssetById(id));
-        } catch (NoSuchElementException e) {
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", e.getMessage()));
-        }
+    public AssetResponse getAssetById(@PathVariable Long id) {
+        return portfolioService.getAssetById(id);
     }
 
     @PostMapping("/assets")
-    public ResponseEntity<AssetResponse> createAsset(@Valid @RequestBody AssetRequest request) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(portfolioService.createAsset(request));
+    @ResponseStatus(HttpStatus.CREATED)
+    public AssetResponse createAsset(@Valid @RequestBody AssetRequest request) {
+        return portfolioService.createAsset(request);
     }
 
     @PutMapping("/assets/{id}")
-    public ResponseEntity<?> updateAsset(@PathVariable Long id, @Valid @RequestBody AssetRequest request) {
-        try {
-            return ResponseEntity.ok(portfolioService.updateAsset(id, request));
-        } catch (NoSuchElementException e) {
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", e.getMessage()));
-        }
+    public AssetResponse updateAsset(@PathVariable Long id, @Valid @RequestBody AssetRequest request) {
+        return portfolioService.updateAsset(id, request);
     }
 
     @DeleteMapping("/assets/{id}")
-    public ResponseEntity<?> deleteAsset(@PathVariable Long id) {
-        try {
-            portfolioService.deleteAsset(id);
-            return ResponseEntity.noContent().build();
-        } catch (NoSuchElementException e) {
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", e.getMessage()));
-        }
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteAsset(@PathVariable Long id) {
+        portfolioService.deleteAsset(id);
     }
 }

@@ -3,6 +3,7 @@ package com.dailyfinance.api.service;
 import com.dailyfinance.api.dto.AssetRequest;
 import com.dailyfinance.api.dto.AssetResponse;
 import com.dailyfinance.api.dto.PortfolioSummary;
+import com.dailyfinance.api.exception.NotFoundException;
 import com.dailyfinance.api.model.Asset;
 import com.dailyfinance.api.model.AssetType;
 import com.dailyfinance.api.repository.AssetRepository;
@@ -14,7 +15,6 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
 import java.util.List;
-import java.util.NoSuchElementException;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -131,7 +131,7 @@ class PortfolioServiceTest {
         when(assetRepository.findById(99L)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> portfolioService.getAssetById(99L))
-            .isInstanceOf(NoSuchElementException.class)
+            .isInstanceOf(NotFoundException.class)
             .hasMessageContaining("99");
     }
 
@@ -140,7 +140,7 @@ class PortfolioServiceTest {
         when(assetRepository.findById(5L)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> portfolioService.deleteAsset(5L))
-            .isInstanceOf(NoSuchElementException.class);
+            .isInstanceOf(NotFoundException.class);
         verify(assetRepository, never()).delete(any());
     }
 }
