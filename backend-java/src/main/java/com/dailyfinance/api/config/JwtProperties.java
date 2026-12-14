@@ -9,6 +9,7 @@ import java.time.Duration;
 public record JwtProperties(
     String secret,
     @DefaultValue("PT8H") Duration ttl,
-    @DefaultValue("daily-finance-api") String issuer
+    @DefaultValue("daily-finance-api") String issuer,
+    boolean allowGeneratedSecret
 ) {
 }

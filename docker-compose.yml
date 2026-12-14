@@ -58,6 +58,7 @@ services:
       DATABASE_PASSWORD: ${POSTGRES_PASSWORD:-dailyfinance}
       AWS_ENDPOINT_URL: http://localstack:4566
       JWT_SECRET: ${JWT_SECRET:-}
+      JWT_ALLOW_GENERATED_SECRET: ${JWT_ALLOW_GENERATED_SECRET:-true}
       DEMO_ENABLED: ${DEMO_ENABLED:-true}
       DEMO_PASSWORD: ${DEMO_PASSWORD:-demo-password}
       CORS_ALLOWED_ORIGINS: http://localhost:5173

@@ -78,7 +78,8 @@ Compose reads overrides from a `.env` file. Copy `.env.example` to start one.
 
 | Variable | Default | Used for |
 | --- | --- | --- |
-| `JWT_SECRET` | random key per start | HMAC key for signing tokens, at least 32 bytes. With no value, tokens stop working when the API restarts |
+| `JWT_SECRET` | none | HMAC key for signing tokens, at least 32 bytes. The API won't start without it unless `JWT_ALLOW_GENERATED_SECRET` is true |
+| `JWT_ALLOW_GENERATED_SECRET` | `true` in compose, `false` otherwise | Generate a random key when `JWT_SECRET` is empty. Tokens then stop working when the API restarts, so use it only locally |
 | `DEMO_ENABLED` | `true` in compose, `false` otherwise | Create the demo user and holdings |
 | `DEMO_PASSWORD` | `demo-password` in compose | Demo user's password, at least 8 characters |
 | `POSTGRES_PASSWORD` | `dailyfinance` | Postgres password |
@@ -98,7 +99,7 @@ docker compose up -d postgres localstack infra-init
 
 ```bash
 cd backend-java
-DEMO_ENABLED=true DEMO_PASSWORD=demo-password ./mvnw spring-boot:run
+JWT_ALLOW_GENERATED_SECRET=true DEMO_ENABLED=true DEMO_PASSWORD=demo-password ./mvnw spring-boot:run
 ```
 
 ```bash

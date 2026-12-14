@@ -36,7 +36,7 @@ class AuthServiceTest {
     void setUp() {
         when(passwordEncoder.encode(anyString())).thenReturn("hash");
         authService = new AuthService(userRepository, passwordEncoder, mock(JwtEncoder.class),
-            new JwtProperties("unused", Duration.ofHours(1), "test"), Clock.systemUTC());
+            new JwtProperties("unused", Duration.ofHours(1), "test", false), Clock.systemUTC());
     }
 
     @Test

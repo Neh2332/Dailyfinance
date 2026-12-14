@@ -26,6 +26,10 @@ public class JwtConfig {
     SecretKey jwtSigningKey(JwtProperties properties) {
         byte[] secret;
         if (properties.secret() == null || properties.secret().isBlank()) {
+            if (!properties.allowGeneratedSecret()) {
+                throw new IllegalStateException("JWT_SECRET is not set. Set it to at least " + MIN_SECRET_BYTES
+                    + " bytes, or set JWT_ALLOW_GENERATED_SECRET=true for local development.");
+            }
             secret = new byte[MIN_SECRET_BYTES];
             new SecureRandom().nextBytes(secret);
             log.warn("JWT_SECRET is not set, so a random signing key was generated. Tokens stop working when the API restarts.");
