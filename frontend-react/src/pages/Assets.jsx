@@ -155,7 +155,6 @@ function Assets() {
         <div className="modal-overlay" onClick={() => setShowModal(false)}>
           <div className="modal-content" onClick={(e) => e.stopPropagation()}>
             <h3 className="modal-title">Add New Asset</h3>
-            {/* Form rendering omitted for brevity but remains same structure */}
             <form onSubmit={handleSubmit}>
               <div className="form-row">
                 <div className="form-group">
