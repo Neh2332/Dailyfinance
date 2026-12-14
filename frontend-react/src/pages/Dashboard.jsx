@@ -4,15 +4,7 @@ import { fetchPortfolioSummary } from '../features/portfolio/portfolioSlice';
 import { fetchMarketPrices } from '../features/market/marketSlice';
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts';
 import RefreshPricesButton from '../components/RefreshPricesButton';
-import { formatCurrency, formatDay, formatPercent, formatTime } from '../format';
-
-const ALLOCATION_COLORS = {
-  STOCK: '#1A73E8',
-  CRYPTO: '#9334E6',
-  CASH: '#137333',
-  ETF: '#E37400',
-  BOND: '#12B5CB',
-};
+import { ASSET_TYPE_COLORS, formatCurrency, formatDay, formatPercent, formatTime } from '../format';
 
 function Dashboard() {
   const dispatch = useDispatch();
@@ -161,7 +153,7 @@ function Dashboard() {
                 className="allocation-segment"
                 style={{
                   flex: totalAllocation > 0 ? value / totalAllocation : 0,
-                  background: ALLOCATION_COLORS[type] ?? '#70757A',
+                  background: ASSET_TYPE_COLORS[type] ?? '#70757A',
                 }}
               />
             ))}
@@ -169,7 +161,7 @@ function Dashboard() {
           <div className="allocation-legend">
             {allocation.map(([type, value]) => (
               <div key={type} className="legend-item">
-                <div className="legend-dot" style={{ background: ALLOCATION_COLORS[type] ?? '#70757A' }} />
+                <div className="legend-dot" style={{ background: ASSET_TYPE_COLORS[type] ?? '#70757A' }} />
                 <span style={{ fontWeight: 500 }}>{type}</span>
                 <span>
                   {formatCurrency(value)} ({totalAllocation > 0 ? ((value / totalAllocation) * 100).toFixed(1) : 0}%)

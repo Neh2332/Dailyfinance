@@ -2,9 +2,8 @@ import { useEffect, useState } from 'react';
 import { useSelector, useDispatch } from 'react-redux';
 import { fetchPortfolioSummary, createAsset, updateAsset, deleteAsset } from '../features/portfolio/portfolioSlice';
 import { PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Legend } from 'recharts';
-import { formatCurrency, formatPercent, formatTime, PRICE_SOURCE_LABELS } from '../format';
+import { ASSET_TYPE_COLORS, formatCurrency, formatPercent, formatTime, PRICE_SOURCE_LABELS } from '../format';
 
-const PIE_COLORS = ['#1A73E8', '#137333', '#E37400', '#9334E6', '#12B5CB'];
 const EMPTY_FORM = { symbol: '', name: '', type: 'STOCK', quantity: '', purchasePrice: '', currentPrice: '' };
 
 const toForm = (asset) => ({
@@ -99,8 +98,8 @@ function Assets() {
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
                   <Pie data={pieData} cx="50%" cy="50%" innerRadius={60} outerRadius={80} paddingAngle={5} dataKey="value">
-                    {pieData.map((entry, index) => (
-                      <Cell key={entry.name} fill={PIE_COLORS[index % PIE_COLORS.length]} />
+                    {pieData.map((entry) => (
+                      <Cell key={entry.name} fill={ASSET_TYPE_COLORS[entry.name]} />
                     ))}
                   </Pie>
                   <Tooltip formatter={(value) => formatCurrency(value)} />

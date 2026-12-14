@@ -16,3 +16,11 @@ export const PRICE_SOURCE_LABELS = {
   MANUAL: 'Manual',
   COST: 'At cost',
 };
+
+export const ASSET_TYPE_COLORS = {
+  STOCK: '#1A73E8',
+  ETF: '#E37400',
+  CRYPTO: '#9334E6',
+  BOND: '#12B5CB',
+  CASH: '#137333',
+};
