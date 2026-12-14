@@ -114,7 +114,23 @@ class PortfolioControllerTest {
         mockMvc.perform(post("/api/v1/assets").with(asAlice()).contentType(MediaType.APPLICATION_JSON)
                 .content(VTI.replace("ETF", "NFT")))
             .andExpect(status().isBadRequest())
-            .andExpect(jsonPath("$.status").value(400));
+            .andExpect(jsonPath("$.errors.type").value("must be one of STOCK, CRYPTO, CASH, ETF, BOND"));
+    }
+
+    @Test
+    void textQuantityIsBadRequest() throws Exception {
+        mockMvc.perform(post("/api/v1/assets").with(asAlice()).contentType(MediaType.APPLICATION_JSON)
+                .content(VTI.replace("\"quantity\":2", "\"quantity\":\"two\"")))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.errors.quantity").value("must be a number"));
+    }
+
+    @Test
+    void malformedJsonIsBadRequest() throws Exception {
+        mockMvc.perform(post("/api/v1/assets").with(asAlice()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"symbol\":"))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.detail").value("Request body is not valid JSON"));
     }
 
     @Test
