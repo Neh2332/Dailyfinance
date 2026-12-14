@@ -22,6 +22,7 @@ import json
 import logging
 import math
 import os
+import tempfile
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
@@ -29,6 +30,8 @@ from decimal import ROUND_HALF_EVEN, Decimal
 
 import boto3
 import yfinance as yf
+
+yf.set_tz_cache_location(os.path.join(tempfile.gettempdir(), "py-yfinance"))
 
 log = logging.getLogger()
 log.setLevel(logging.INFO)
