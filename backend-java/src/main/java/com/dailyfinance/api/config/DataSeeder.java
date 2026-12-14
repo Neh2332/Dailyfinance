@@ -29,7 +29,7 @@ public class DataSeeder {
             if (demo.password() == null || demo.password().length() < 8) {
                 throw new IllegalStateException("DEMO_PASSWORD must be at least 8 characters when the demo user is enabled");
             }
-            if (userRepository.existsByUsernameIgnoreCase(demo.username())) {
+            if (userRepository.existsByUsername(User.normalizeUsername(demo.username()))) {
                 return;
             }
             User user = userRepository.save(new User(demo.username(), passwordEncoder.encode(demo.password())));

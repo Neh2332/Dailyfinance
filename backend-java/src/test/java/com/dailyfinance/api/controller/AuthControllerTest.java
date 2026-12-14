@@ -64,6 +64,16 @@ class AuthControllerTest {
     }
 
     @Test
+    void usernamesAreStoredInLowerCase() throws Exception {
+        register(CAROL.replace("carol", "Carol"));
+
+        mockMvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
+                .content(CAROL.replace("carol", "cAROL")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.username").value("carol"));
+    }
+
+    @Test
     void loginWithCorrectPasswordReturnsToken() throws Exception {
         register(CAROL);
 

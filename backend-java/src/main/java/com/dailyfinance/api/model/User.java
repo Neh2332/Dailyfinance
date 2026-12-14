@@ -8,6 +8,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
 import java.time.Instant;
+import java.util.Locale;
 
 @Entity
 @Table(name = "users")
@@ -30,9 +31,13 @@ public class User {
     }
 
     public User(String username, String passwordHash) {
-        this.username = username;
+        this.username = normalizeUsername(username);
         this.passwordHash = passwordHash;
         this.createdAt = Instant.now();
+    }
+
+    public static String normalizeUsername(String username) {
+        return username.trim().toLowerCase(Locale.ROOT);
     }
 
     public Long getId() { return id; }
