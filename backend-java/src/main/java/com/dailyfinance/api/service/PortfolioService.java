@@ -26,16 +26,14 @@ import java.util.stream.Collectors;
 @Transactional(readOnly = true)
 public class PortfolioService {
 
-    private static final String DEFAULT_USER = "default-user";
-
     private final AssetRepository assetRepository;
 
     public PortfolioService(AssetRepository assetRepository) {
         this.assetRepository = assetRepository;
     }
 
-    public PortfolioSummary getPortfolioSummary() {
-        List<AssetResponse> assets = getAllAssets();
+    public PortfolioSummary getPortfolioSummary(Long userId) {
+        List<AssetResponse> assets = getAllAssets(userId);
 
         BigDecimal netWorth = sum(assets, AssetResponse::totalValue);
         BigDecimal costBasis = sum(assets, AssetResponse::costBasis);
@@ -59,18 +57,18 @@ public class PortfolioService {
         );
     }
 
-    public List<AssetResponse> getAllAssets() {
-        return assetRepository.findAll().stream()
+    public List<AssetResponse> getAllAssets(Long userId) {
+        return assetRepository.findByUserIdOrderBySymbol(userId).stream()
             .map(AssetResponse::from)
             .toList();
     }
 
-    public AssetResponse getAssetById(Long id) {
-        return AssetResponse.from(findAsset(id));
+    public AssetResponse getAssetById(Long userId, Long id) {
+        return AssetResponse.from(findAsset(userId, id));
     }
 
     @Transactional
-    public AssetResponse createAsset(AssetRequest request) {
+    public AssetResponse createAsset(Long userId, AssetRequest request) {
         Asset asset = new Asset(
             request.symbol().toUpperCase(),
             request.name(),
@@ -78,14 +76,14 @@ public class PortfolioService {
             request.quantity(),
             request.purchasePrice(),
             request.currentPrice(),
-            DEFAULT_USER
+            userId
         );
         return AssetResponse.from(assetRepository.save(asset));
     }
 
     @Transactional
-    public AssetResponse updateAsset(Long id, AssetRequest request) {
-        Asset asset = findAsset(id);
+    public AssetResponse updateAsset(Long userId, Long id, AssetRequest request) {
+        Asset asset = findAsset(userId, id);
         asset.setSymbol(request.symbol().toUpperCase());
         asset.setName(request.name());
         asset.setType(request.type());
@@ -98,12 +96,12 @@ public class PortfolioService {
     }
 
     @Transactional
-    public void deleteAsset(Long id) {
-        assetRepository.delete(findAsset(id));
+    public void deleteAsset(Long userId, Long id) {
+        assetRepository.delete(findAsset(userId, id));
     }
 
-    private Asset findAsset(Long id) {
-        return assetRepository.findById(id)
+    private Asset findAsset(Long userId, Long id) {
+        return assetRepository.findByIdAndUserId(id, userId)
             .orElseThrow(() -> new NotFoundException("Asset not found with ID: " + id));
     }
 

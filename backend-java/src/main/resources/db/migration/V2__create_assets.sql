@@ -6,8 +6,11 @@ CREATE TABLE assets (
     quantity       NUMERIC(19, 8) NOT NULL,
     purchase_price NUMERIC(19, 4) NOT NULL,
     current_price  NUMERIC(19, 4),
-    user_id        VARCHAR(255),
+    user_id        BIGINT         NOT NULL,
+    CONSTRAINT fk_assets_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE,
     CONSTRAINT chk_assets_type CHECK (type IN ('STOCK', 'CRYPTO', 'CASH', 'ETF', 'BOND')),
     CONSTRAINT chk_assets_quantity CHECK (quantity > 0),
     CONSTRAINT chk_assets_purchase_price CHECK (purchase_price >= 0)
 );
+
+CREATE INDEX idx_assets_user ON assets (user_id);

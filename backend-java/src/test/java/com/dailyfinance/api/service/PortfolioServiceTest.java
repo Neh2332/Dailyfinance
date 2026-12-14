@@ -39,17 +39,17 @@ class PortfolioServiceTest {
 
     private static Asset asset(String symbol, AssetType type, String qty, String cost, String price) {
         return new Asset(symbol, symbol, type, new BigDecimal(qty), new BigDecimal(cost),
-            price == null ? null : new BigDecimal(price), "u");
+            price == null ? null : new BigDecimal(price), 1L);
     }
 
     @Test
     void summaryTotalsValueProfitAndAllocation() {
-        when(assetRepository.findAll()).thenReturn(List.of(
+        when(assetRepository.findByUserIdOrderBySymbol(1L)).thenReturn(List.of(
             asset("AAPL", AssetType.STOCK, "10", "100", "150"),
             asset("BTC", AssetType.CRYPTO, "1", "2000", "1500")
         ));
 
-        PortfolioSummary summary = portfolioService.getPortfolioSummary();
+        PortfolioSummary summary = portfolioService.getPortfolioSummary(1L);
 
         assertThat(summary.totalNetWorth()).isEqualByComparingTo("3000");
         assertThat(summary.totalCostBasis()).isEqualByComparingTo("3000");
@@ -64,9 +64,9 @@ class PortfolioServiceTest {
 
     @Test
     void summaryOfEmptyPortfolioHasNoPercentage() {
-        when(assetRepository.findAll()).thenReturn(List.of());
+        when(assetRepository.findByUserIdOrderBySymbol(1L)).thenReturn(List.of());
 
-        PortfolioSummary summary = portfolioService.getPortfolioSummary();
+        PortfolioSummary summary = portfolioService.getPortfolioSummary(1L);
 
         assertThat(summary.totalNetWorth()).isEqualByComparingTo("0");
         assertThat(summary.totalProfitLossPercentage()).isNull();
@@ -120,7 +120,7 @@ class PortfolioServiceTest {
     void createAssetUppercasesSymbol() {
         when(assetRepository.save(any(Asset.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
-        AssetResponse created = portfolioService.createAsset(new AssetRequest(
+        AssetResponse created = portfolioService.createAsset(1L, new AssetRequest(
             "vti", "Vanguard Total Market", AssetType.ETF, new BigDecimal("2"), new BigDecimal("200"), null));
 
         assertThat(created.symbol()).isEqualTo("VTI");
@@ -128,18 +128,18 @@ class PortfolioServiceTest {
 
     @Test
     void getAssetByIdThrowsWhenMissing() {
-        when(assetRepository.findById(99L)).thenReturn(Optional.empty());
+        when(assetRepository.findByIdAndUserId(99L, 1L)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> portfolioService.getAssetById(99L))
+        assertThatThrownBy(() -> portfolioService.getAssetById(1L, 99L))
             .isInstanceOf(NotFoundException.class)
             .hasMessageContaining("99");
     }
 
     @Test
     void deleteAssetThrowsWhenMissing() {
-        when(assetRepository.findById(5L)).thenReturn(Optional.empty());
+        when(assetRepository.findByIdAndUserId(5L, 1L)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> portfolioService.deleteAsset(5L))
+        assertThatThrownBy(() -> portfolioService.deleteAsset(1L, 5L))
             .isInstanceOf(NotFoundException.class);
         verify(assetRepository, never()).delete(any());
     }

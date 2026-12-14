@@ -38,14 +38,14 @@ public class Asset {
     @Column(name = "current_price", precision = 19, scale = 4)
     private BigDecimal currentPrice;
 
-    @Column(name = "user_id")
-    private String userId;
+    @Column(name = "user_id", nullable = false)
+    private Long userId;
 
     protected Asset() {
     }
 
     public Asset(String symbol, String name, AssetType type, BigDecimal quantity,
-                 BigDecimal purchasePrice, BigDecimal currentPrice, String userId) {
+                 BigDecimal purchasePrice, BigDecimal currentPrice, Long userId) {
         this.symbol = symbol;
         this.name = name;
         this.type = type;
@@ -75,5 +75,5 @@ public class Asset {
     public BigDecimal getCurrentPrice() { return currentPrice; }
     public void setCurrentPrice(BigDecimal currentPrice) { this.currentPrice = currentPrice; }
 
-    public String getUserId() { return userId; }
+    public Long getUserId() { return userId; }
 }

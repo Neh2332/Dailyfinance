@@ -6,6 +6,8 @@ import com.dailyfinance.api.dto.PortfolioSummary;
 import com.dailyfinance.api.service.PortfolioService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -29,34 +31,35 @@ public class PortfolioController {
     }
 
     @GetMapping("/portfolio/summary")
-    public PortfolioSummary getPortfolioSummary() {
-        return portfolioService.getPortfolioSummary();
+    public PortfolioSummary getPortfolioSummary(@AuthenticationPrincipal Jwt jwt) {
+        return portfolioService.getPortfolioSummary(CurrentUser.id(jwt));
     }
 
     @GetMapping("/assets")
-    public List<AssetResponse> getAllAssets() {
-        return portfolioService.getAllAssets();
+    public List<AssetResponse> getAllAssets(@AuthenticationPrincipal Jwt jwt) {
+        return portfolioService.getAllAssets(CurrentUser.id(jwt));
     }
 
     @GetMapping("/assets/{id}")
-    public AssetResponse getAssetById(@PathVariable Long id) {
-        return portfolioService.getAssetById(id);
+    public AssetResponse getAssetById(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id) {
+        return portfolioService.getAssetById(CurrentUser.id(jwt), id);
     }
 
     @PostMapping("/assets")
     @ResponseStatus(HttpStatus.CREATED)
-    public AssetResponse createAsset(@Valid @RequestBody AssetRequest request) {
-        return portfolioService.createAsset(request);
+    public AssetResponse createAsset(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody AssetRequest request) {
+        return portfolioService.createAsset(CurrentUser.id(jwt), request);
     }
 
     @PutMapping("/assets/{id}")
-    public AssetResponse updateAsset(@PathVariable Long id, @Valid @RequestBody AssetRequest request) {
-        return portfolioService.updateAsset(id, request);
+    public AssetResponse updateAsset(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id,
+                                     @Valid @RequestBody AssetRequest request) {
+        return portfolioService.updateAsset(CurrentUser.id(jwt), id, request);
     }
 
     @DeleteMapping("/assets/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void deleteAsset(@PathVariable Long id) {
-        portfolioService.deleteAsset(id);
+    public void deleteAsset(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id) {
+        portfolioService.deleteAsset(CurrentUser.id(jwt), id);
     }
 }
