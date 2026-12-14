@@ -26,16 +26,14 @@ function Assets() {
       quantity: parseFloat(formData.quantity),
       purchasePrice: parseFloat(formData.purchasePrice),
       currentPrice: parseFloat(formData.currentPrice),
-    }));
+    })).then(() => dispatch(fetchPortfolioSummary()));
     setShowModal(false);
     setFormData({ symbol: '', name: '', type: 'STOCK', quantity: '', purchasePrice: '', currentPrice: '' });
-    setTimeout(() => dispatch(fetchPortfolioSummary()), 500);
   }, [dispatch, formData]);
 
   const handleDelete = useCallback((id) => {
     if (window.confirm('Are you sure you want to remove this asset?')) {
-      dispatch(deleteAsset(id));
-      setTimeout(() => dispatch(fetchPortfolioSummary()), 500);
+      dispatch(deleteAsset(id)).then(() => dispatch(fetchPortfolioSummary()));
     }
   }, [dispatch]);
 
