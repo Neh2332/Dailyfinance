@@ -5,6 +5,7 @@ import com.dailyfinance.api.dto.AssetResponse;
 import com.dailyfinance.api.dto.HistoryPoint;
 import com.dailyfinance.api.dto.PortfolioSummary;
 import com.dailyfinance.api.dto.PriceSource;
+import com.dailyfinance.api.exception.ConflictException;
 import com.dailyfinance.api.exception.NotFoundException;
 import com.dailyfinance.api.market.PriceRefreshPublisher;
 import com.dailyfinance.api.market.Quote;
@@ -94,6 +95,7 @@ public class PortfolioService {
 
     @Transactional
     public AssetResponse createAsset(Long userId, AssetRequest request) {
+        rejectDuplicate(userId, null, request);
         Asset asset = new Asset(
             request.symbol().toUpperCase(),
             request.name(),
@@ -109,6 +111,7 @@ public class PortfolioService {
     @Transactional
     public AssetResponse updateAsset(Long userId, Long id, AssetRequest request) {
         Asset asset = findAsset(userId, id);
+        rejectDuplicate(userId, id, request);
         asset.setSymbol(request.symbol().toUpperCase());
         asset.setName(request.name());
         asset.setType(request.type());
@@ -121,6 +124,16 @@ public class PortfolioService {
     @Transactional
     public void deleteAsset(Long userId, Long id) {
         assetRepository.delete(findAsset(userId, id));
+    }
+
+    private void rejectDuplicate(Long userId, Long id, AssetRequest request) {
+        String symbol = request.symbol().toUpperCase();
+        assetRepository.findByUserIdAndSymbolAndType(userId, symbol, request.type())
+            .filter(existing -> !existing.getId().equals(id))
+            .ifPresent(existing -> {
+                throw new ConflictException("You already hold " + symbol + " as " + request.type()
+                    + ". Edit that holding instead.");
+            });
     }
 
     private Asset findAsset(Long userId, Long id) {
