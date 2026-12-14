@@ -38,7 +38,7 @@ public class DataSeeder {
                 asset(id, "AAPL", "Apple Inc.", AssetType.STOCK, "15", "142.50"),
                 asset(id, "GOOGL", "Alphabet Inc.", AssetType.STOCK, "8", "118.20"),
                 asset(id, "MSFT", "Microsoft Corp.", AssetType.STOCK, "12", "310.00"),
-                asset(id, "NVDA", "NVIDIA Corp.", AssetType.STOCK, "5", "450.00"),
+                asset(id, "NVDA", "NVIDIA Corp.", AssetType.STOCK, "5", "98.00"),
                 asset(id, "BTC", "Bitcoin", AssetType.CRYPTO, "0.5", "42000.00"),
                 asset(id, "ETH", "Ethereum", AssetType.CRYPTO, "4", "2200.00"),
                 asset(id, "SOL", "Solana", AssetType.CRYPTO, "25", "95.00"),
