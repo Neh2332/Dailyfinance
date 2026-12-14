@@ -1,13 +1,13 @@
 """
-Daily Finance — Python Data-Fetch Engine
-==========================================
-Fetches real market data using yfinance and Alpha Vantage (optional).
-Simulates AWS operations locally via LocalStack.
+Daily Finance data-fetch Lambda.
+
+Fetches stock and crypto quotes with yfinance and returns them as JSON.
+The news action returns sample headlines.
 """
 
 import json
 import logging
-from datetime import datetime
+
 import yfinance as yf
 
 logger = logging.getLogger()
