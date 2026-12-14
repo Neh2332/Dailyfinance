@@ -8,15 +8,20 @@ import com.dailyfinance.api.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
 
+import java.time.Clock;
 import java.time.Duration;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class AuthServiceTest {
@@ -31,7 +36,16 @@ class AuthServiceTest {
     void setUp() {
         when(passwordEncoder.encode(anyString())).thenReturn("hash");
         authService = new AuthService(userRepository, passwordEncoder, mock(JwtEncoder.class),
-            new JwtProperties("unused", Duration.ofHours(1), "test"));
+            new JwtProperties("unused", Duration.ofHours(1), "test"), Clock.systemUTC());
+    }
+
+    @Test
+    void unknownUsernameStillChecksAPassword() {
+        when(userRepository.findByUsername("dana")).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> authService.login(DANA)).isInstanceOf(BadCredentialsException.class);
+
+        verify(passwordEncoder).matches(eq("correct-horse"), eq("hash"));
     }
 
     @Test
