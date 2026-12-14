@@ -6,11 +6,14 @@ import com.dailyfinance.api.model.AssetType;
 import com.dailyfinance.api.model.User;
 import com.dailyfinance.api.repository.AssetRepository;
 import com.dailyfinance.api.repository.UserRepository;
+import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.testcontainers.containers.PostgreSQLContainer;
@@ -50,6 +53,37 @@ class PostgresMigrationTest {
 
         assertThat(loaded.getQuantity()).isEqualTo(new BigDecimal("0.12345678"));
         assertThat(loaded.getPurchasePrice()).isEqualTo(new BigDecimal("42000.1234"));
+    }
+
+    @Test
+    void databaseAllowsOneHoldingPerSymbolAndType() {
+        User user = userRepository.save(new User("quinn", "hash"));
+        assetRepository.saveAndFlush(new Asset("ETH", "Ethereum", AssetType.CRYPTO, BigDecimal.ONE, BigDecimal.TEN, null, user.getId()));
+        assetRepository.saveAndFlush(new Asset("ETH", "Ethan Allen", AssetType.STOCK, BigDecimal.ONE, BigDecimal.TEN, null, user.getId()));
+
+        assertThatThrownBy(() -> assetRepository.saveAndFlush(new Asset("ETH", "Ethereum", AssetType.CRYPTO,
+            BigDecimal.ONE, BigDecimal.TEN, null, user.getId())))
+            .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void migrationMergesDuplicateHoldingsAtTheirAverageCost() {
+        Flyway v2 = Flyway.configure().dataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())
+            .schemas("merge_check").target("2").load();
+        v2.migrate();
+        JdbcTemplate jdbc = new JdbcTemplate(new DriverManagerDataSource(
+            POSTGRES.getJdbcUrl() + "&currentSchema=merge_check", POSTGRES.getUsername(), POSTGRES.getPassword()));
+        jdbc.update("INSERT INTO users (id, username, password_hash, created_at) VALUES (1, 'sam', 'hash', now())");
+        jdbc.update("INSERT INTO assets (symbol, name, type, quantity, purchase_price, user_id) VALUES "
+            + "('AAPL', 'Apple', 'STOCK', 10, 100, 1), ('AAPL', 'Apple', 'STOCK', 30, 200, 1), ('AAPL', 'Apple', 'ETF', 1, 5, 1)");
+
+        Flyway.configure().dataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())
+            .schemas("merge_check").load().migrate();
+
+        var rows = jdbc.queryForList("SELECT type, quantity, purchase_price FROM assets ORDER BY type");
+        assertThat(rows).hasSize(2);
+        assertThat((BigDecimal) rows.get(1).get("quantity")).isEqualByComparingTo("40");
+        assertThat((BigDecimal) rows.get(1).get("purchase_price")).isEqualByComparingTo("175.0000");
     }
 
     @Test

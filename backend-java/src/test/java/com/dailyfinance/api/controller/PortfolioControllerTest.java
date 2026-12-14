@@ -100,6 +100,31 @@ class PortfolioControllerTest {
     }
 
     @Test
+    void addingASymbolYouAlreadyHoldIsConflict() throws Exception {
+        mockMvc.perform(post("/api/v1/assets").with(asAlice()).contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"symbol":"aapl","name":"Apple","type":"STOCK","quantity":1,"purchasePrice":180}
+                    """))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.detail").value("You already hold AAPL as STOCK. Edit that holding instead."));
+    }
+
+    @Test
+    void renamingAHoldingToOneYouAlreadyHoldIsConflict() throws Exception {
+        Asset vti = assetRepository.save(new Asset("VTI", "Vanguard", AssetType.ETF, BigDecimal.ONE,
+            BigDecimal.TEN, null, alice.getId()));
+
+        mockMvc.perform(put("/api/v1/assets/" + vti.getId()).with(asAlice()).contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"symbol":"AAPL","name":"Apple","type":"STOCK","quantity":1,"purchasePrice":180}
+                    """))
+            .andExpect(status().isConflict());
+        mockMvc.perform(put("/api/v1/assets/" + vti.getId()).with(asAlice()).contentType(MediaType.APPLICATION_JSON)
+                .content(VTI))
+            .andExpect(status().isOk());
+    }
+
+    @Test
     void createWithMissingFieldsIsBadRequest() throws Exception {
         mockMvc.perform(post("/api/v1/assets").with(asAlice()).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"name\":\"No symbol\"}"))
