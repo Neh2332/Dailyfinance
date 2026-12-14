@@ -3,6 +3,7 @@ package com.dailyfinance.api.market;
 import com.dailyfinance.api.config.AwsProperties;
 import com.dailyfinance.api.model.AssetType;
 import org.springframework.stereotype.Repository;
+import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.services.dynamodb.DynamoDbClient;
 import software.amazon.awssdk.services.dynamodb.model.AttributeValue;
 import software.amazon.awssdk.services.dynamodb.model.BatchGetItemRequest;
@@ -19,12 +20,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.NavigableMap;
 import java.util.TreeMap;
+import java.util.concurrent.ThreadLocalRandom;
 
 @Repository
 public class DynamoQuoteRepository implements QuoteRepository {
 
     private static final int BATCH_GET_LIMIT = 100;
     private static final int MAX_BATCH_ATTEMPTS = 5;
+    private static final long BASE_BACKOFF_MILLIS = 25;
 
     private final DynamoDbClient dynamoDb;
     private final String pricesTable;
@@ -46,7 +49,14 @@ public class DynamoQuoteRepository implements QuoteRepository {
                 .map(symbol -> Map.of("symbol", AttributeValue.fromS(symbol)))
                 .toList();
             Map<String, KeysAndAttributes> pending = Map.of(pricesTable, KeysAndAttributes.builder().keys(keys).build());
-            for (int attempt = 0; attempt < MAX_BATCH_ATTEMPTS && !pending.isEmpty(); attempt++) {
+            for (int attempt = 0; !pending.isEmpty(); attempt++) {
+                if (attempt == MAX_BATCH_ATTEMPTS) {
+                    throw SdkClientException.create("DynamoDB left price keys unprocessed after "
+                        + MAX_BATCH_ATTEMPTS + " attempts");
+                }
+                if (attempt > 0) {
+                    backOff(attempt);
+                }
                 BatchGetItemResponse response = dynamoDb.batchGetItem(BatchGetItemRequest.builder().requestItems(pending).build());
                 response.responses().getOrDefault(pricesTable, List.of()).stream()
                     .map(DynamoQuoteRepository::toQuote)
@@ -55,6 +65,15 @@ public class DynamoQuoteRepository implements QuoteRepository {
             }
         }
         return quotes;
+    }
+
+    private static void backOff(int attempt) {
+        try {
+            Thread.sleep(ThreadLocalRandom.current().nextLong(BASE_BACKOFF_MILLIS << attempt));
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw SdkClientException.create("Interrupted while waiting to retry a price lookup", e);
+        }
     }
 
     @Override

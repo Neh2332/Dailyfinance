@@ -29,8 +29,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.NavigableMap;
 import java.util.Optional;
+import java.util.Set;
 import java.util.SortedMap;
 import java.util.TreeMap;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -167,13 +171,10 @@ public class PortfolioService {
     private List<HistoryPoint> history(List<AssetResponse> assets) {
         LocalDate today = LocalDate.now(clock);
         LocalDate first = today.minusDays(HISTORY_DAYS - 1L);
-        Map<String, NavigableMap<LocalDate, BigDecimal>> closes = new HashMap<>();
-        for (AssetResponse asset : assets) {
-            String symbol = asset.type().marketSymbol(asset.symbol());
-            if (asset.priceSource() == PriceSource.MARKET && !closes.containsKey(symbol)) {
-                closes.put(symbol, closesSince(symbol, first));
-            }
-        }
+        Map<String, NavigableMap<LocalDate, BigDecimal>> closes = closesSince(assets.stream()
+            .filter(asset -> asset.priceSource() == PriceSource.MARKET)
+            .map(asset -> asset.type().marketSymbol(asset.symbol()))
+            .collect(Collectors.toSet()), first);
 
         List<HistoryPoint> points = new ArrayList<>(HISTORY_DAYS);
         for (LocalDate day = first; !day.isAfter(today); day = day.plusDays(1)) {
@@ -184,6 +185,17 @@ public class PortfolioService {
             points.add(new HistoryPoint(day.toString(), Money.amount(total)));
         }
         return points;
+    }
+
+    private Map<String, NavigableMap<LocalDate, BigDecimal>> closesSince(Set<String> symbols, LocalDate first) {
+        Map<String, CompletableFuture<NavigableMap<LocalDate, BigDecimal>>> pending = new HashMap<>();
+        try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            symbols.forEach(symbol ->
+                pending.put(symbol, CompletableFuture.supplyAsync(() -> closesSince(symbol, first), executor)));
+        }
+        Map<String, NavigableMap<LocalDate, BigDecimal>> closes = new HashMap<>();
+        pending.forEach((symbol, future) -> closes.put(symbol, future.join()));
+        return closes;
     }
 
     private NavigableMap<LocalDate, BigDecimal> closesSince(String symbol, LocalDate first) {
