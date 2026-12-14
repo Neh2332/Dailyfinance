@@ -8,7 +8,6 @@ import jakarta.validation.constraints.Positive;
 /**
  * JPA Entity representing a financial asset in the portfolio.
  * This is the persistence layer model — never returned directly to clients.
- * (backend-dev-guidelines: Repository layer encapsulates entity access)
  */
 @Entity
 @Table(name = "assets")
@@ -51,7 +50,6 @@ public class Asset {
         STOCK, CRYPTO, CASH, ETF, BOND
     }
 
-    // Constructors
     public Asset() {}
 
     public Asset(String symbol, String name, AssetType type, Double quantity,
@@ -65,7 +63,6 @@ public class Asset {
         this.userId = userId;
     }
 
-    // Getters and Setters
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
 

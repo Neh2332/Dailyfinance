@@ -16,7 +16,6 @@ import java.util.List;
 /**
  * Security configuration for the Daily Finance API.
  * Configures CORS, CSRF, session management, and endpoint authorization.
- * Adapted from backend-dev-guidelines: centralized config, no scattered security logic.
  */
 @Configuration
 @EnableWebSecurity

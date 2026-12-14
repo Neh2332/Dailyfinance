@@ -13,8 +13,6 @@ public class MarketDataController {
 
     @GetMapping("/prices")
     public ResponseEntity<List<Map<String, Object>>> getMarketPrices() {
-        // In production, this data would be fetched directly from DynamoDB (populated by the Python Lambda)
-        // or fetched via an internal API call. For local emulation, we serve realistic static data to match yfinance.
         List<Map<String, Object>> prices = new ArrayList<>();
         prices.add(createPriceEntry("AAPL", "Apple Inc.", "STOCK", 189.84, -0.45));
         prices.add(createPriceEntry("GOOGL", "Alphabet Inc.", "STOCK", 141.80, 1.23));

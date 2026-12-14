@@ -17,7 +17,6 @@ public class PortfolioSummaryDTO {
 
     public PortfolioSummaryDTO() {}
 
-    // Getters and Setters
     public Double getTotalNetWorth() { return totalNetWorth; }
     public void setTotalNetWorth(Double totalNetWorth) { this.totalNetWorth = totalNetWorth; }
 

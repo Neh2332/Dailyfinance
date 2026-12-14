@@ -7,7 +7,6 @@ import jakarta.validation.constraints.Positive;
 /**
  * Data Transfer Object for financial assets.
  * All API communication uses DTOs — never expose entities directly.
- * (backend-dev-guidelines: DTO enforcement)
  */
 public class AssetDTO {
 
@@ -35,7 +34,6 @@ public class AssetDTO {
     private Double profitLoss;
     private Double profitLossPercentage;
 
-    // Constructors
     public AssetDTO() {}
 
     public AssetDTO(Long id, String symbol, String name, String type,
@@ -54,7 +52,6 @@ public class AssetDTO {
             : 0.0;
     }
 
-    // Getters and Setters
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
 

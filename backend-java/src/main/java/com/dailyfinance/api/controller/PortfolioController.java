@@ -15,7 +15,6 @@ import java.util.NoSuchElementException;
 /**
  * REST Controller for portfolio operations.
  * Controllers coordinate — they parse requests, delegate to services, and format responses.
- * (backend-dev-guidelines: Controllers Coordinate, Services Decide)
  */
 @RestController
 @RequestMapping("/api/v1")
@@ -27,8 +26,6 @@ public class PortfolioController {
         this.portfolioService = portfolioService;
     }
 
-    // ── Portfolio Summary ──────────────────────────────────────────
-
     @GetMapping("/portfolio/summary")
     public ResponseEntity<PortfolioSummaryDTO> getPortfolioSummary() {
         try {
@@ -38,8 +35,6 @@ public class PortfolioController {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
         }
     }
-
-    // ── Asset CRUD ─────────────────────────────────────────────────
 
     @GetMapping("/assets")
     public ResponseEntity<List<AssetDTO>> getAllAssets() {

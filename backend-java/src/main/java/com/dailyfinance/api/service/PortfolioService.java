@@ -15,7 +15,6 @@ import java.util.stream.Collectors;
 /**
  * Service layer containing all business logic for portfolio management.
  * Framework-agnostic, unit-testable, receives dependencies via constructor.
- * (backend-dev-guidelines: Services Decide, Controllers Coordinate)
  */
 @Service
 public class PortfolioService {
@@ -46,14 +45,12 @@ public class PortfolioService {
         double totalProfitLoss = totalNetWorth - totalCost;
         double totalProfitLossPercentage = totalCost != 0 ? (totalProfitLoss / totalCost) * 100.0 : 0.0;
 
-        // Calculate allocation by type
         Map<String, Double> allocation = assetDTOs.stream()
             .collect(Collectors.groupingBy(
                 AssetDTO::getType,
                 Collectors.summingDouble(a -> a.getTotalValue() != null ? a.getTotalValue() : 0.0)
             ));
 
-        // Generate simulated history for demo
         List<PortfolioHistoryDTO> history = generatePortfolioHistory(totalNetWorth);
 
         PortfolioSummaryDTO summary = new PortfolioSummaryDTO();
@@ -67,36 +64,24 @@ public class PortfolioService {
         return summary;
     }
 
-    /**
-     * Get all assets.
-     */
     public List<AssetDTO> getAllAssets() {
         return assetRepository.findAll().stream()
             .map(this::toDTO)
             .collect(Collectors.toList());
     }
 
-    /**
-     * Get a single asset by ID.
-     */
     public AssetDTO getAssetById(Long id) {
         Asset asset = assetRepository.findById(id)
             .orElseThrow(() -> new NoSuchElementException("Asset not found with ID: " + id));
         return toDTO(asset);
     }
 
-    /**
-     * Create a new asset.
-     */
     public AssetDTO createAsset(AssetDTO dto) {
         Asset asset = toEntity(dto);
         Asset saved = assetRepository.save(asset);
         return toDTO(saved);
     }
 
-    /**
-     * Update an existing asset.
-     */
     public AssetDTO updateAsset(Long id, AssetDTO dto) {
         Asset existing = assetRepository.findById(id)
             .orElseThrow(() -> new NoSuchElementException("Asset not found with ID: " + id));
@@ -114,17 +99,12 @@ public class PortfolioService {
         return toDTO(saved);
     }
 
-    /**
-     * Delete an asset by ID.
-     */
     public void deleteAsset(Long id) {
         if (!assetRepository.existsById(id)) {
             throw new NoSuchElementException("Asset not found with ID: " + id);
         }
         assetRepository.deleteById(id);
     }
-
-    // ── Mapper Methods (Entity ↔ DTO) ────────────────────────────
 
     private AssetDTO toDTO(Asset asset) {
         return new AssetDTO(
