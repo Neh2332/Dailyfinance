@@ -138,13 +138,13 @@ class MarketControllerTest {
 
         mockMvc.perform(post("/api/v1/market/refresh").with(asErin()))
             .andExpect(status().isAccepted())
-            .andExpect(jsonPath("$.symbols").value(org.hamcrest.Matchers.contains("AAPL", "BTC")));
+            .andExpect(jsonPath("$.symbols").value(org.hamcrest.Matchers.contains("AAPL", "BTC-USD")));
 
         ArgumentCaptor<SendMessageRequest> sent = ArgumentCaptor.forClass(SendMessageRequest.class);
         verify(sqsClient).sendMessage(sent.capture());
         assertThat(sent.getValue().queueUrl()).isEqualTo("http://queue");
         assertThat(sent.getValue().messageBody())
-            .isEqualTo("{\"symbols\":[{\"symbol\":\"AAPL\",\"type\":\"STOCK\"},{\"symbol\":\"BTC\",\"type\":\"CRYPTO\"}]}");
+            .isEqualTo("{\"symbols\":[{\"symbol\":\"AAPL\",\"type\":\"STOCK\"},{\"symbol\":\"BTC-USD\",\"type\":\"CRYPTO\"}]}");
     }
 
     @Test
