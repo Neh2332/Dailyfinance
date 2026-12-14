@@ -4,21 +4,32 @@ import com.dailyfinance.api.dto.AssetRequest;
 import com.dailyfinance.api.dto.AssetResponse;
 import com.dailyfinance.api.dto.HistoryPoint;
 import com.dailyfinance.api.dto.PortfolioSummary;
+import com.dailyfinance.api.dto.PriceSource;
 import com.dailyfinance.api.exception.NotFoundException;
+import com.dailyfinance.api.market.PriceRefreshPublisher;
+import com.dailyfinance.api.market.Quote;
+import com.dailyfinance.api.market.QuoteRepository;
 import com.dailyfinance.api.model.Asset;
 import com.dailyfinance.api.model.AssetType;
 import com.dailyfinance.api.repository.AssetRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import software.amazon.awssdk.core.exception.SdkException;
 
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Random;
+import java.util.NavigableMap;
+import java.util.Optional;
+import java.util.SortedMap;
+import java.util.TreeMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -26,14 +37,24 @@ import java.util.stream.Collectors;
 @Transactional(readOnly = true)
 public class PortfolioService {
 
-    private final AssetRepository assetRepository;
+    static final int HISTORY_DAYS = 30;
 
-    public PortfolioService(AssetRepository assetRepository) {
+    private static final Logger log = LoggerFactory.getLogger(PortfolioService.class);
+
+    private final AssetRepository assetRepository;
+    private final QuoteRepository quoteRepository;
+    private final Clock clock;
+
+    public PortfolioService(AssetRepository assetRepository, QuoteRepository quoteRepository, Clock clock) {
         this.assetRepository = assetRepository;
+        this.quoteRepository = quoteRepository;
+        this.clock = clock;
     }
 
     public PortfolioSummary getPortfolioSummary(Long userId) {
-        List<AssetResponse> assets = getAllAssets(userId);
+        List<Asset> holdings = assetRepository.findByUserIdOrderBySymbol(userId);
+        Optional<Map<String, Quote>> quotes = latestQuotes(holdings);
+        List<AssetResponse> assets = value(holdings, quotes.orElse(Map.of()));
 
         BigDecimal netWorth = sum(assets, AssetResponse::totalValue);
         BigDecimal costBasis = sum(assets, AssetResponse::costBasis);
@@ -53,18 +74,22 @@ public class PortfolioService {
             Money.percentChange(profitLoss, costBasis),
             allocation,
             assets,
-            generatePortfolioHistory(netWorth)
+            history(assets),
+            quotes.isPresent()
         );
     }
 
     public List<AssetResponse> getAllAssets(Long userId) {
-        return assetRepository.findByUserIdOrderBySymbol(userId).stream()
-            .map(AssetResponse::from)
-            .toList();
+        List<Asset> holdings = assetRepository.findByUserIdOrderBySymbol(userId);
+        return value(holdings, latestQuotes(holdings).orElse(Map.of()));
     }
 
     public AssetResponse getAssetById(Long userId, Long id) {
-        return AssetResponse.from(findAsset(userId, id));
+        return respond(findAsset(userId, id));
+    }
+
+    public SortedMap<String, AssetType> marketSymbols(Long userId) {
+        return PriceRefreshPublisher.marketSymbols(assetRepository.findByUserIdOrderBySymbol(userId));
     }
 
     @Transactional
@@ -78,7 +103,7 @@ public class PortfolioService {
             request.currentPrice(),
             userId
         );
-        return AssetResponse.from(assetRepository.save(asset));
+        return respond(assetRepository.save(asset));
     }
 
     @Transactional
@@ -89,10 +114,8 @@ public class PortfolioService {
         asset.setType(request.type());
         asset.setQuantity(request.quantity());
         asset.setPurchasePrice(request.purchasePrice());
-        if (request.currentPrice() != null) {
-            asset.setCurrentPrice(request.currentPrice());
-        }
-        return AssetResponse.from(assetRepository.save(asset));
+        asset.setCurrentPrice(request.currentPrice());
+        return respond(assetRepository.save(asset));
     }
 
     @Transactional
@@ -105,20 +128,70 @@ public class PortfolioService {
             .orElseThrow(() -> new NotFoundException("Asset not found with ID: " + id));
     }
 
-    private static BigDecimal sum(List<AssetResponse> assets, Function<AssetResponse, BigDecimal> field) {
-        return assets.stream().map(field).reduce(BigDecimal.ZERO, BigDecimal::add);
+    private AssetResponse respond(Asset asset) {
+        return AssetResponse.from(asset, latestQuotes(List.of(asset)).orElse(Map.of()).get(asset.getSymbol()));
     }
 
-    private List<HistoryPoint> generatePortfolioHistory(BigDecimal currentValue) {
-        List<HistoryPoint> history = new ArrayList<>();
-        Random random = new Random(42);
-        DateTimeFormatter formatter = DateTimeFormatter.ofPattern("MMM dd");
-
-        for (int i = 29; i >= 0; i--) {
-            String date = LocalDate.now().minusDays(i).format(formatter);
-            double factor = (1.0 + (random.nextDouble() * 0.1 - 0.05)) * (0.85 + (0.15 * (30 - i) / 30.0));
-            history.add(new HistoryPoint(date, Money.amount(currentValue.multiply(BigDecimal.valueOf(factor)))));
+    private Optional<Map<String, Quote>> latestQuotes(List<Asset> holdings) {
+        SortedMap<String, AssetType> symbols = PriceRefreshPublisher.marketSymbols(holdings);
+        if (symbols.isEmpty()) {
+            return Optional.of(Map.of());
         }
-        return history;
+        try {
+            return Optional.of(quoteRepository.findBySymbols(symbols.keySet()));
+        } catch (SdkException e) {
+            log.warn("Market data is unavailable, valuing holdings without it: {}", e.getMessage());
+            return Optional.empty();
+        }
+    }
+
+    private static List<AssetResponse> value(List<Asset> holdings, Map<String, Quote> quotes) {
+        return holdings.stream()
+            .map(asset -> AssetResponse.from(asset, quotes.get(asset.getSymbol())))
+            .toList();
+    }
+
+    private List<HistoryPoint> history(List<AssetResponse> assets) {
+        LocalDate today = LocalDate.now(clock);
+        LocalDate first = today.minusDays(HISTORY_DAYS - 1L);
+        Map<String, NavigableMap<LocalDate, BigDecimal>> closes = new HashMap<>();
+        for (AssetResponse asset : assets) {
+            if (asset.priceSource() == PriceSource.MARKET && !closes.containsKey(asset.symbol())) {
+                closes.put(asset.symbol(), closesSince(asset.symbol(), first));
+            }
+        }
+
+        List<HistoryPoint> points = new ArrayList<>(HISTORY_DAYS);
+        for (LocalDate day = first; !day.isAfter(today); day = day.plusDays(1)) {
+            BigDecimal total = BigDecimal.ZERO;
+            for (AssetResponse asset : assets) {
+                total = total.add(valueOn(day, today, asset, closes.getOrDefault(asset.symbol(), new TreeMap<>())));
+            }
+            points.add(new HistoryPoint(day.toString(), Money.amount(total)));
+        }
+        return points;
+    }
+
+    private NavigableMap<LocalDate, BigDecimal> closesSince(String symbol, LocalDate first) {
+        try {
+            return quoteRepository.findCloses(symbol, first);
+        } catch (SdkException e) {
+            log.warn("Price history for {} is unavailable: {}", symbol, e.getMessage());
+            return new TreeMap<>();
+        }
+    }
+
+    private static BigDecimal valueOn(LocalDate day, LocalDate today, AssetResponse asset,
+                                      NavigableMap<LocalDate, BigDecimal> closes) {
+        if (day.equals(today) || closes.isEmpty()) {
+            return asset.totalValue();
+        }
+        Map.Entry<LocalDate, BigDecimal> close = closes.floorEntry(day);
+        BigDecimal price = close != null ? close.getValue() : closes.firstEntry().getValue();
+        return asset.quantity().multiply(price);
+    }
+
+    private static BigDecimal sum(List<AssetResponse> assets, Function<AssetResponse, BigDecimal> field) {
+        return assets.stream().map(field).reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 }

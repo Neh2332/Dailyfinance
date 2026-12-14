@@ -12,12 +12,22 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import com.dailyfinance.api.market.QuoteRepository;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.math.BigDecimal;
+import com.dailyfinance.api.market.Quote;
 
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -38,6 +48,9 @@ class PortfolioControllerTest {
 
     @Autowired
     private MockMvc mockMvc;
+
+    @MockitoBean
+    private QuoteRepository quoteRepository;
 
     @Autowired
     private UserRepository userRepository;
@@ -126,5 +139,20 @@ class PortfolioControllerTest {
         mockMvc.perform(get("/api/v1/assets/9999").with(asAlice()))
             .andExpect(status().isNotFound())
             .andExpect(jsonPath("$.detail").value("Asset not found with ID: 9999"));
+    }
+
+    @Test
+    void summaryUsesStoredMarketQuote() throws Exception {
+        when(quoteRepository.findBySymbols(Set.of("AAPL"))).thenReturn(Map.of("AAPL", new Quote("AAPL", AssetType.STOCK,
+            new BigDecimal("200"), new BigDecimal("190"), BigDecimal.TEN, new BigDecimal("5.26"), 100L,
+            Instant.parse("2026-12-14T15:00:00Z"))));
+        when(quoteRepository.findCloses(any(), any())).thenReturn(new TreeMap<>());
+
+        mockMvc.perform(get("/api/v1/portfolio/summary").with(asAlice()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.assets[0].priceSource").value("MARKET"))
+            .andExpect(jsonPath("$.assets[0].priceUpdatedAt").value("2026-12-14T15:00:00Z"))
+            .andExpect(jsonPath("$.totalNetWorth").value(2000.00))
+            .andExpect(jsonPath("$.marketDataAvailable").value(true));
     }
 }

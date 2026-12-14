@@ -13,6 +13,7 @@ public record PortfolioSummary(
     BigDecimal totalProfitLossPercentage,
     Map<AssetType, BigDecimal> allocationByType,
     List<AssetResponse> assets,
-    List<HistoryPoint> history
+    List<HistoryPoint> history,
+    boolean marketDataAvailable
 ) {
 }
