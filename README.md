@@ -114,6 +114,8 @@ The Vite dev server runs on http://localhost:5173 and calls `http://localhost:80
 
 Every route is under `/api/v1`. All of them except register and login need an `Authorization: Bearer <token>` header, and every holding belongs to the signed-in user. Asking for another user's holding returns 404.
 
+The API serves its OpenAPI spec at `http://localhost:8080/v3/api-docs` and Swagger UI at `http://localhost:8080/swagger-ui.html`. Use Authorize in Swagger UI with a token from `/auth/login` to try the protected routes.
+
 | Method | Path | Description |
 | --- | --- | --- |
 | POST | `/auth/register` | Create an account and return a token. 409 if the username is taken |

@@ -1,0 +1,28 @@
+package com.dailyfinance.api.config;
+
+import io.swagger.v3.oas.models.Components;
+import io.swagger.v3.oas.models.OpenAPI;
+import io.swagger.v3.oas.models.info.Info;
+import io.swagger.v3.oas.models.security.SecurityRequirement;
+import io.swagger.v3.oas.models.security.SecurityScheme;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+
+@Configuration
+public class OpenApiConfig {
+
+    private static final String BEARER = "bearer";
+
+    @Bean
+    OpenAPI dailyFinanceOpenApi() {
+        return new OpenAPI()
+            .info(new Info()
+                .title("Daily Finance API")
+                .version("v1")
+                .description("Holdings, portfolio summaries and market prices. Sign in with /api/v1/auth/login and "
+                    + "send the token as a Bearer header. Errors are RFC 9457 problem details."))
+            .components(new Components().addSecuritySchemes(BEARER, new SecurityScheme()
+                .type(SecurityScheme.Type.HTTP).scheme("bearer").bearerFormat("JWT")))
+            .addSecurityItem(new SecurityRequirement().addList(BEARER));
+    }
+}
