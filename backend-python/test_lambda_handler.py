@@ -163,15 +163,16 @@ def test_duplicate_symbols_across_messages_are_fetched_once(aws, tickers):
 
 
 def test_direct_invocation_without_symbols_uses_defaults(aws, tickers):
-    lh.lambda_handler({}, None)
+    with pytest.raises(RuntimeError):
+        lh.lambda_handler({}, None)
 
     assert tickers.requested == ["AAPL", "GOOGL", "MSFT", "NVDA", "BTC-USD", "ETH-USD"]
 
 
-def test_nothing_is_stored_when_every_symbol_fails(aws, tickers):
-    result = lh.lambda_handler({"symbols": [{"symbol": "NOPE"}]}, None)
+def test_run_fails_for_sqs_retry_when_every_symbol_fails(aws, tickers):
+    with pytest.raises(RuntimeError, match="Could not price any of NOPE"):
+        lh.lambda_handler(sqs_event({"symbols": [{"symbol": "NOPE"}]}), None)
 
-    assert result == {"updated": [], "failed": ["NOPE"]}
     assert aws.objects == []
 
 

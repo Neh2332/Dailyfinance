@@ -7,9 +7,9 @@ daily closes per symbol from Yahoo Finance with yfinance, and stores:
 * one close per symbol per day in the price history table,
 * the raw batch as a JSON snapshot in S3.
 
-A symbol that Yahoo cannot price is reported in ``failed`` and skipped. A
-storage error is raised so SQS retries the message and, after three tries,
-moves it to the dead-letter queue.
+A symbol that Yahoo cannot price is reported in ``failed`` and skipped. When
+no symbol can be priced, or storage fails, the run raises so SQS retries the
+message and, after three tries, moves it to the dead-letter queue.
 """
 
 import json
@@ -48,6 +48,8 @@ def lambda_handler(event, context):
             log.warning("Could not price %s: %s", symbol, error)
             failed.append(symbol)
 
+    if not quotes and failed:
+        raise RuntimeError(f"Could not price any of {', '.join(failed)}")
     if quotes:
         store(quotes, datetime.now(timezone.utc))
 
