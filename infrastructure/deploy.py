@@ -128,6 +128,7 @@ def deploy_stack(cloudformation, name, parameters):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--environment", default="dev", choices=["dev", "staging", "prod"])
+    parser.add_argument("--alert-email", default="", help="email subscribed to pipeline alerts")
     args = parser.parse_args()
 
     session = boto3.session.Session()
@@ -142,7 +143,12 @@ def main():
     key = upload_package(s3, bucket, zip_path)
 
     stack = f"daily-finance-{args.environment}"
-    deploy_stack(cloudformation, stack, {"Environment": args.environment, "CodeBucket": bucket, "CodeKey": key})
+    deploy_stack(cloudformation, stack, {
+        "Environment": args.environment,
+        "CodeBucket": bucket,
+        "CodeKey": key,
+        "AlertEmail": args.alert_email,
+    })
 
     outputs = cloudformation.describe_stacks(StackName=stack)["Stacks"][0].get("Outputs", [])
     for output in sorted(outputs, key=lambda item: item["OutputKey"]):
