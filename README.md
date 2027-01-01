@@ -4,6 +4,8 @@
 
 Daily Finance is a personal portfolio tracker. You sign in, record what you hold (stocks, ETFs, crypto, bonds and cash) and see net worth, profit and loss, allocation and a 30-day value chart priced from real market data.
 
+[Try the demo in your browser](https://personal-portfolio-5v8.pages.dev/demos/dailyfinance/). It uses made-up data, so there is nothing to install or sign up for.
+
 It has three parts:
 
 - A Spring Boot 3.5 REST API in Java 21. It stores users and holdings in Postgres, signs users in with JWTs and does the money math in `BigDecimal`.
